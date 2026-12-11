@@ -397,6 +397,8 @@ var defaultHints = map[Code]string{
 	CodeRefAmbiguous:         "A {\"$ref\": …} matched more than one document. Add a field (or a \"where\") that makes it unique, or write the id itself; error.did_you_mean lists the matching ids.",
 	CodeRefCycle:             "Items of the plan reference each other in a cycle that contains a document still to be created, so no order gives every item the id it needs. Create one side first without the reference (a separate manifest), then add it.",
 	CodeManifestInvalid:      "The manifest cannot be planned. error.failures names every item (file#index) and what is wrong with it; `pay sync --help` documents the item format.",
+	CodeMappingInvalid:       "The keyword mapping cannot be used. error.failures names every error by its spreadsheet row (the header is row 1) with the fix; correct the sheet, export it again and rerun `pay links mapping validate`.",
+	CodeMappingNoMatch:       "No target of the mapping matches. Check the spelling, or look the page up by its URL or its path (/sardinien-urlaub/); `pay links mapping show --help` explains how keywords match.",
 
 	CodeNetworkUnreachable: "The host could not be reached. Check base_url in `pay config explain` and that the server is running.",
 	CodeDNSFailure:         "The hostname did not resolve. Check base_url in `pay config explain`.",

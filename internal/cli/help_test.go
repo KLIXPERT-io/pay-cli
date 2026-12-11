@@ -66,6 +66,9 @@ var helpOwned = [][]string{
 	{"blocks", "new"}, {"blocks", "validate"}, {"blocks", "learn"},
 	// Rich text ⇄ Markdown.
 	{"lexical"}, {"lexical", "from-md"}, {"lexical", "to-md"}, {"lexical", "text"},
+	// The internal-link engine: the keyword mapping.
+	{"links"}, {"links", "mapping"}, {"links", "mapping", "validate"}, {"links", "mapping", "import"},
+	{"links", "mapping", "diff"}, {"links", "mapping", "show"},
 	// §12.8's automatic pre-write backups.
 	{"backups"}, {"backups", "list"}, {"backups", "show"}, {"backups", "restore"}, {"backups", "prune"},
 }

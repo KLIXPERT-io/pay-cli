@@ -66,6 +66,9 @@ const (
 	// upsert, a sync manifest) that matched no document, or a plan-local
 	// {"$ref":"@key"} naming no item of the plan.
 	CodeRefUnresolved Code = "ref_unresolved"
+	// CodeMappingNoMatch is `pay links mapping show` finding no target in the
+	// keyword mapping for a URL, path or keyword.
+	CodeMappingNoMatch Code = "mapping_no_match"
 )
 
 // Exit 5 — validation / bad input.
@@ -133,6 +136,11 @@ const (
 	// planned: unreadable JSON, an unknown key, a missing collection, two
 	// items writing the same document. error.failures names every item.
 	CodeManifestInvalid Code = "manifest_invalid"
+	// CodeMappingInvalid is a keyword mapping `pay links` cannot use: a CSV
+	// with errors (a keyword on two pages, a URL with a query string, …), a
+	// file that is not CSV, or a snapshot that was edited by hand.
+	// error.failures names every error by its spreadsheet row.
+	CodeMappingInvalid Code = "mapping_invalid"
 )
 
 // Exit 6 — network / server.

@@ -511,6 +511,19 @@ website template's `/next/preview` route. It needs the site's preview secret, fr
 agent-browser or curl, so you can look at a draft without publishing it. PayCLI never prints
 the secret or the cookie value.
 
+### Internal links: the keyword mapping
+
+```sh
+pay links mapping validate mapping.csv --language de      # every problem by spreadsheet row
+pay links mapping import mapping.csv --language de --out snapshots/latest.json
+pay links mapping show snapshots/latest.json 'Urlaub auf Sardinien'
+```
+
+The start of an internal-link engine whose logic is
+[interlink](https://github.com/KLIXPERT-io/interlink). The keyword mapping is a CSV exported
+from a spreadsheet that gives each page its keywords and link variants; the format is in
+interlink's [INPUT-FORMATS.md](https://github.com/KLIXPERT-io/interlink/blob/main/docs/INPUT-FORMATS.md).
+
 ### Files
 
 ```sh

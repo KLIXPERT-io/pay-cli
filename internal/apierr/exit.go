@@ -57,6 +57,7 @@ var exitByCode = map[Code]int{
 	CodeSelectorNoMatch: ExitNotFound,
 	CodeNotPublished:    ExitNotFound,
 	CodeRefUnresolved:   ExitNotFound,
+	CodeMappingNoMatch:  ExitNotFound,
 
 	// 5 — validation / bad input
 	CodeValidationFailed:    ExitValidation,
@@ -89,6 +90,7 @@ var exitByCode = map[Code]int{
 	CodeRefAmbiguous:         ExitValidation,
 	CodeRefCycle:             ExitValidation,
 	CodeManifestInvalid:      ExitValidation,
+	CodeMappingInvalid:       ExitValidation,
 
 	// 6 — network / server
 	CodeNetworkUnreachable: ExitNetwork,

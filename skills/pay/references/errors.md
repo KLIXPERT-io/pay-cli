@@ -63,8 +63,8 @@ the bytes differ from the wire.
 | 1 | generic / internal | no | `internal`, `unknown`, `cache_corrupt`, `update_verification_failed`, `audit_write_failed`, `backup_failed` |
 | 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed` |
 | 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`) |
-| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved` |
-| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `backup_target_mismatch` |
+| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match` |
+| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `backup_target_mismatch`, `mapping_invalid` |
 | 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not** retried), `server_unavailable` (502/504), `non_json_response` |
 | **7** | **partial failure** | **never** | `partial_failure` |
 | 8 | access denied — identity valid, permission not | no | `access_denied`, `admin_access_denied`, `preview_denied` |
@@ -73,6 +73,18 @@ the bytes differ from the wire.
 | 11 | confirmation required | no | `confirmation_required` |
 
 `pay` never uses 125–128 or 130; those belong to the shell.
+
+### The keyword-mapping codes (`pay links mapping`)
+
+Both are local: nothing was sent to Payload.
+
+| Code | Exit | Means | Do |
+|---|---|---|---|
+| `mapping_invalid` | 5 | the mapping CSV has errors, is not CSV at all, or a snapshot was edited by hand | `error.failures[]`: `id` = spreadsheet row (0 = the whole file), `code` = the issue (`keyword_conflict`, `url_has_query`, …), `message` ends with the fix. Fix the sheet, export again; never edit a snapshot |
+| `mapping_no_match` | 4 | `show` found no target for the URL, path or keyword | check the spelling, or look the page up by its URL or `/path/` |
+
+Warnings of a mapping arrive as `mapping_<code>` (`mapping_keyword_overlap`, …) with the
+rows in `paths`; `mapping_ambiguous` means `show` found several owners for one phrase.
 
 ### 3a. The edit-pipeline codes
 

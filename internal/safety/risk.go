@@ -138,6 +138,14 @@ const (
 	CmdLexicalToMD   = "lexical to-md"
 	CmdLexicalText   = "lexical text"
 
+	// The `pay links mapping` family checks, versions and looks up the
+	// keyword mapping of the internal-link engine. It reads local files and
+	// writes only a snapshot file (`import --out`); nothing reaches the server.
+	CmdLinksMappingValidate = "links mapping validate"
+	CmdLinksMappingImport   = "links mapping import"
+	CmdLinksMappingDiff     = "links mapping diff"
+	CmdLinksMappingShow     = "links mapping show"
+
 	// CmdApply is the pipeline's write half: one PATCH, one document,
 	// addressed by the id the upstream envelope carries. It is exactly as
 	// risky as `pay update <id>` and is levelled with it.
@@ -189,6 +197,8 @@ var readCommands = map[string]bool{
 	CmdBlocksTypes: true, CmdBlocksSchema: true, CmdBlocksExample: true,
 	CmdBlocksNew: true, CmdBlocksValidate: true, CmdBlocksLearn: true,
 	CmdLexicalFromMD: true, CmdLexicalToMD: true, CmdLexicalText: true,
+	CmdLinksMappingValidate: true, CmdLinksMappingImport: true,
+	CmdLinksMappingDiff: true, CmdLinksMappingShow: true,
 	CmdDiff: true, CmdOutline: true, CmdPlan: true,
 }
 
