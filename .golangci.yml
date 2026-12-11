@@ -93,6 +93,12 @@ linters:
       - path: (internal/secret/helper|internal/update/detach|internal/update/verify)\.go
         linters:
           - gosec
+      # Installed skill folders are 0755 on purpose (§14): agents and editors
+      # other than pay read them.
+      - path: internal/skills/install\.go
+        text: G301
+        linters:
+          - gosec
       # These write files that MUST be executable or world-readable: the
       # replacement binary (0755) and recorded test fixtures.
       - path: (internal/update/platform_unix|internal/update/update|internal/payloadtest/golden|tools/recordfixtures/main)\.go
