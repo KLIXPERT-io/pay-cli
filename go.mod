@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/KLIXPERT-io/interlink v0.1.1-0.20261211214310-020b9ed70107
+	github.com/KLIXPERT-io/interlink v0.1.1-0.20261211220412-b95c0e73e5d8
 	github.com/google/go-cmp v0.7.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10

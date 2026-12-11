@@ -6,8 +6,8 @@ cloud.google.com/go/compute/metadata v0.5.0 h1:Zr0eK8JbFv6+Wi4ilXAR8FJ3wyNdpxHKJ
 cloud.google.com/go/compute/metadata v0.5.0/go.mod h1:aHnloV2TPI38yx4s9+wAZhHykWvVCfu7hQbF+9CWoiY=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/KLIXPERT-io/interlink v0.1.1-0.20261211214310-020b9ed70107 h1:P1p5k4GyrBbu1KjLGfwffqtYJZd79WSN5gbxxnngz1s=
-github.com/KLIXPERT-io/interlink v0.1.1-0.20261211214310-020b9ed70107/go.mod h1:+slpWgPKkBm23g3yJNsEeMqJeZ4xUP+d0dX4v8ZiE3w=
+github.com/KLIXPERT-io/interlink v0.1.1-0.20261211220412-b95c0e73e5d8 h1:PqDfYTTya6cc67e6nSJZLXTfriilqWLagpFTQBiFcvI=
+github.com/KLIXPERT-io/interlink v0.1.1-0.20261211220412-b95c0e73e5d8/go.mod h1:+slpWgPKkBm23g3yJNsEeMqJeZ4xUP+d0dX4v8ZiE3w=
 github.com/anthropics/anthropic-sdk-go/v2 v2.21.0 h1:G+WgVIV3sQh+l9uZK/KPLgrDoTRaxi0d2gdi7n8NWhQ=
 github.com/anthropics/anthropic-sdk-go/v2 v2.21.0/go.mod h1:BNnpwTpGVAmxFvpLmI8K61rZqFbzhJIYzg19qiMIN7g=
 github.com/aws/aws-sdk-go-v2 v1.38.0 h1:UCRQ5mlqcFk9HJDIqENSLR3wiG1VTWlyUfLDEvY7RxU=
