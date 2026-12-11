@@ -194,31 +194,32 @@ func (ps Problems) Err() error {
 	if len(ps) == 0 {
 		return nil
 	}
-	code := ps[0].Code
-	for _, p := range ps[1:] {
+	// The first problem sets the code and the hint; any disagreeing one
+	// turns them into manifest_invalid and "no common hint". (A range, not
+	// ps[0]: gosec's G602 cannot see the length guard above.)
+	var first Problem
+	code, hint := apierr.Code(""), ""
+	failures := make([]apierr.Failure, 0, len(ps))
+	for i, p := range ps {
+		failures = append(failures, apierr.Failure{ID: p.Where, Code: p.Code, Message: p.Message})
+		if i == 0 {
+			first, code, hint = p, p.Code, p.Hint
+			continue
+		}
 		if p.Code != code {
 			code = apierr.CodeManifestInvalid
-			break
+		}
+		if p.Hint != hint {
+			hint = ""
 		}
 	}
-	failures := make([]apierr.Failure, 0, len(ps))
-	for _, p := range ps {
-		failures = append(failures, apierr.Failure{ID: p.Where, Code: p.Code, Message: p.Message})
-	}
-	msg := ps[0].Where + ": " + ps[0].Message
+	msg := first.Where + ": " + first.Message
 	if len(ps) > 1 {
 		msg = fmt.Sprintf("%d manifest problems; the first: %s", len(ps), msg)
 	}
 	e := apierr.New(code, "%s", msg).WithFailures(failures...)
 	// One hint for all of them when they agree; otherwise the list is the
 	// answer, and the hint says so.
-	hint := ps[0].Hint
-	for _, p := range ps[1:] {
-		if p.Hint != hint {
-			hint = ""
-			break
-		}
-	}
 	switch {
 	case hint != "":
 		e = e.WithHint("%s", hint)

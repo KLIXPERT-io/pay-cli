@@ -369,7 +369,7 @@ func (s *downloadSink) abort() {
 		return
 	}
 	_ = s.pipe.CloseWithError(errDownloadAborted)
-	<-s.done
+	<-s.done //nolint:errcheck // waits for the writer to stop; its error is the abort above
 }
 
 var errDownloadAborted = errors.New("download aborted")
