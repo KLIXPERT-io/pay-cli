@@ -32,6 +32,21 @@ improving an `error.message` or `hint` are **not** breaking. Never branch on
 
 ## [Unreleased]
 
+### Added
+
+- **`pay links`: the internal-link engine, starting with the keyword mapping.** The mapping
+  gives each target page its keywords and link variants; the SEO team keeps it in a
+  spreadsheet and exports it as CSV. `pay links mapping validate` lists every problem by
+  spreadsheet row (a keyword given to two pages, also when spelled differently; a URL with a
+  query string; more than 4 SEO keywords), `import --out` stores an accepted mapping as a
+  snapshot whose id is derived from its content, `diff` shows which pages changed between
+  two exports, and `show` finds the page that owns a URL, path or phrase. Phrases are
+  compared the way a German reader reads them (case, umlauts, hyphens, compounds,
+  inflection, word order), as whole words only. Local files only, no profile needed. Two
+  new error codes: `mapping_invalid` (exit 5) and `mapping_no_match` (exit 4). The logic is
+  the new public module `github.com/KLIXPERT-io/interlink`; linking itself comes in later
+  releases.
+
 ### Removed
 
 - **Windows is no longer a supported platform.** Releases stop shipping the

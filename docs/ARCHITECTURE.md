@@ -340,6 +340,7 @@ pay-cli/
                         pipeline.go  blocks.go  blocks_path.go  apply.go        # §9.11
                         blocks_catalog.go  blocks_census.go                     # §7.10c
                         lexical.go  richtext.go  outline.go  diff.go            # §9.12–§9.14
+                        links.go                                                # §9.18
                         refs.go  upsert.go  plan.go  sync.go                    # §9.15
                         docresolve.go  url.go  url_preview.go                   # §9.16, §9.17
                         orphans.go  reset_nested.go  pubguard.go                # §10.2.1–§10.2.3
@@ -383,9 +384,10 @@ pay-cli/
 
 ### 3.2 Dependencies
 
-Direct (7):
+Direct (8):
 
 ```
+github.com/KLIXPERT-io/interlink v0.1.0   the internal-link engine's logic, §9.18 (MIT, +2 indirects)
 github.com/spf13/cobra          v1.10.2   command tree, completions
 github.com/spf13/pflag          v1.0.10   declared direct: help generation introspects FlagSets
 github.com/BurntSushi/toml      v1.6.0    config
@@ -396,6 +398,11 @@ github.com/zalando/go-keyring   v0.2.8    OPT-IN keychain only (pure Go, +2 indi
 ```
 
 Test-only: `github.com/google/go-cmp v0.7.0`.
+
+The internal-link release adds one: `interlink`, the library behind `pay links` (§9.18). It
+brings `blevesearch/snowballstem` (BSD, German stemming) and `golang.org/x/text` (Unicode
+normalisation), and it requires no newer version of anything PayCLI already uses. interlink
+keeps its own dependency list short for that reason: each of its dependencies is one of pay's.
 
 The agent-ergonomics release adds **no dependency**: the Markdown parser and renderer of §9.12 are
 ~1.5k lines of stdlib Go (`html.UnescapeString` resolves entities), and the structural diff (§9.14),
@@ -2557,6 +2564,12 @@ pay backups restore <file> [--draft|--publish] [--recreate] [--ignore-target] [-
 pay backups prune   --older-than D [--collection C] [--global G] [--id ID] [--all-profiles]
                     [--dry-run] [--yes]
 
+# §9.18 the internal-link engine: the keyword mapping. Local files only.
+pay links mapping validate <mapping.csv> [--language de|en] [--market M]
+pay links mapping import   <mapping.csv> --out <snapshot.json> [--language de|en] [--market M] [--project P]
+pay links mapping diff     <old> <new> [--language de|en] [--market M]
+pay links mapping show     <snapshot.json|mapping.csv> <url|/path|keyword> [--language de|en] [--market M]
+
 pay raw <GET|POST|PATCH|DELETE> <path> [--query k=v]... [--data JSON] [--file F] [--raw-body]
 pay config get|set|unset|list|paths|explain
 pay skills install [--global] [--dir PATH] [--agent a,b|all] [--force] [--with-project-context]
@@ -4017,6 +4030,38 @@ a slug changed in a draft is found only with `--draft`); > 1 → **`slug_ambiguo
 the shard does not know is `unknown_field` before any request. `pay get <c> --slug S` = resolve + the
 normal GET (2 requests); exactly one of `<id>` / `--slug` (`invalid_args`).
 
+### 9.18 Internal links — `pay links`
+
+`pay links` is the CLI of an internal-link engine: it links phrases that already exist in the
+editorial text to the page a keyword mapping assigns them to. The logic is the separate,
+public module [`github.com/KLIXPERT-io/interlink`](https://github.com/KLIXPERT-io/interlink)
+(plan: its `docs/PLAN.md`); `internal/cli/links.go` is only the CLI around it. The split is
+deliberate: interlink does no I/O against a CMS and is tested on its own, and pay supplies
+everything around it (the Payload client, `internal/lexical`, backups, the audit log, the
+envelope, the skill).
+
+The first family is the **keyword mapping**, a CSV exported from a spreadsheet (format and
+every issue code: interlink's `docs/INPUT-FORMATS.md`). All four verbs are L0 and need no
+profile; they read local files, and `import` writes one.
+
+- `validate <csv>` — every finding by spreadsheet row. Errors (a keyword on two pages, a URL
+  with a query string, …) fail with **`mapping_invalid`** (exit 5): `error.failures[]` has one
+  entry per error, `id` = the row (0 = the file), `code` = interlink's issue code, the fix in
+  `message`. Warnings never block; on success they are `data.issues[]` (each with `fix`), on
+  the error path they are envelope warnings `mapping_<code>`, one per code, rows in `paths`.
+- `import <csv> --out FILE` — validate, then write the snapshot through `fsatomic` (the
+  directory is created). The snapshot id `km-<12 hex>` is a hash of what affects linking,
+  so row order, phrase order inside a cell and notes do not change it. The full hash is
+  `data.content_hash`, not `hash`, which §5.3's redaction masks as Payload's password field.
+- `diff <old> <new>` — `interlink/mapping.Compare`: targets keyed by URL, phrase lists as sets.
+  Each side is a snapshot (`.json`) or a CSV; a CSV with errors is `mapping_invalid`, a
+  snapshot whose content no longer matches its hash is too (hand-edited).
+- `show <mapping> <query>` — `/path`, absolute URL, or keyword (exact > compact > similar;
+  only the strongest level is returned). Several matches set `data.ambiguous` and warn
+  `mapping_ambiguous`; none is **`mapping_no_match`** (exit 4).
+
+`--language` and `--market` fill rows whose cells are empty. The import clock is `rt.Now()`.
+
 ---
 
 ## 10. Output
@@ -4692,8 +4737,8 @@ two client-side** and diagnoses the third:
 | 1 | generic / internal | no | `internal`, `unknown`, `cache_corrupt`, `update_verification_failed`, `audit_write_failed`, `backup_failed` |
 | 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed` |
 | 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`) |
-| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved` |
-| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `backup_target_mismatch`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid` |
+| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match` |
+| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `backup_target_mismatch`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `mapping_invalid` |
 | 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not retried**), `server_unavailable` (502/504), `non_json_response` |
 | 7 | **partial failure** | **never** | `partial_failure` |
 | 8 | **access denied** — identity valid, permission not | no | `access_denied`, `admin_access_denied`, `preview_denied` |
@@ -4719,6 +4764,8 @@ Never uses 125–128 or 130 (shell/signal territory). A unit test asserts the `C
 | `ref_ambiguous` | 5 | a `{"$ref": …}` matched more than one document (§9.15.1) |
 | `ref_cycle` | 5 | plan items reference each other in a cycle that contains a document still to be created (§9.15.5) |
 | `manifest_invalid` | 5 | a manifest cannot be planned; `error.failures[]` names every item (§9.15.3) |
+| `mapping_invalid` | 5 | a keyword mapping with errors, not CSV, or a hand-edited snapshot; `error.failures[]` names every error by spreadsheet row (§9.18) |
+| `mapping_no_match` | 4 | `pay links mapping show` found no target for the URL, path or keyword (§9.18) |
 | `preview_denied` | 8 | the site's preview route answered 401/403 (§9.16.3) |
 | `preview_secret_missing` | 9 | `pay url --preview` with `{secret}` in `preview_path` and nothing resolved; raised before any request (§5.5) |
 | `preview_failed` | 10 | 404 at `preview_path`, or no usable cookie issued (§9.16.3) |

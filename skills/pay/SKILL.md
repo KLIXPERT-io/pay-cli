@@ -1,6 +1,6 @@
 ---
 name: payload-cli
-description: Read and write any Payload CMS 3.x project from the command line with the `pay` CLI - discover collections, query documents, create/update/delete, manage globals, versions and uploads, edit block layouts, write rich text as Markdown, run idempotent content migrations and preview drafts. Use when the user asks to inspect or change Payload CMS content, or mentions payload.config.ts, a Payload collection, or a Payload admin panel.
+description: Read and write any Payload CMS 3.x project from the command line with the `pay` CLI - discover collections, query documents, create/update/delete, manage globals, versions and uploads, edit block layouts, write rich text as Markdown, run idempotent content migrations, preview drafts and check the keyword mapping for internal links. Use when the user asks to inspect or change Payload CMS content, or mentions payload.config.ts, a Payload collection, or a Payload admin panel.
 ---
 
 # Payload CMS from the command line (`pay`)
@@ -491,7 +491,31 @@ binary by its absolute path (the hint prints the exact `ln -sf` fix). More recip
 
 ---
 
-## 12. The closing rule
+## 12. Internal links: the keyword mapping
+
+`pay links` is the internal-link engine. Today it checks, versions and looks up the
+**keyword mapping**: a CSV exported from a spreadsheet that gives each target page its
+main keyword, keywords, link variants and cluster. Local files only, no profile needed.
+
+```bash
+pay links mapping validate mapping.csv --language de                    # every problem by sheet row
+pay links mapping import mapping.csv --language de --out snapshots/latest.json
+pay links mapping diff snapshots/latest.json mapping.csv --language de  # what changed in a new export
+pay links mapping show snapshots/latest.json 'Urlaub auf Sardinien'     # which page owns a phrase
+```
+
+* A mapping with errors fails with `mapping_invalid` (exit 5). `error.failures[].id` is the
+  **spreadsheet row** (header = row 1), `code` says what is wrong and `message` ends with the
+  fix. Fix the sheet, not the snapshot: a hand-edited snapshot is refused.
+* Warnings (`keyword_overlap`, `too_many_keywords`, …) never block an import.
+* `show` returns only the strongest kind of match. `data.ambiguous: true` means two pages
+  own the phrase: fix the sheet or choose by URL, never take `matches[0]`.
+* Phrases match the way a German reader reads them (case, ä/ae, hyphens, compounds,
+  inflection, word order), but only as whole words: "Rom" never matches "Romantik".
+
+---
+
+## 13. The closing rule
 
 Branch on `.ok` and on the exit code. Read `error.code` when you need detail, and
 `error.hint` for the next command.
