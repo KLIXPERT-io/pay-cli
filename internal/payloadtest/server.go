@@ -1,6 +1,7 @@
 package payloadtest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -129,6 +130,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	if h, ok := s.handlers[r.Method+" "+r.URL.Path]; ok {
+		// The body was read for the record; a handler reads it again.
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		h(w, r)
 		return
 	}

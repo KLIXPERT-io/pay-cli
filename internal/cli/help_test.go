@@ -69,6 +69,12 @@ var helpOwned = [][]string{
 	// The internal-link engine: the keyword mapping.
 	{"links"}, {"links", "mapping"}, {"links", "mapping", "validate"}, {"links", "mapping", "import"},
 	{"links", "mapping", "diff"}, {"links", "mapping", "show"},
+	{"links", "init"}, {"links", "index"}, {"links", "index", "sync"}, {"links", "graph"}, {"links", "graph", "report"},
+	{"links", "basics"}, {"links", "basics", "run"}, {"links", "optimize"},
+	{"links", "proposals"}, {"links", "proposals", "list"}, {"links", "proposals", "show"},
+	{"links", "proposals", "approve"}, {"links", "proposals", "reject"}, {"links", "proposals", "export"},
+	{"links", "apply"}, {"links", "publish"}, {"links", "revert"}, {"links", "verify"}, {"links", "eval"},
+	{"links", "models"}, {"links", "models", "check"},
 	// §12.8's automatic pre-write backups.
 	{"backups"}, {"backups", "list"}, {"backups", "show"}, {"backups", "restore"}, {"backups", "prune"},
 }

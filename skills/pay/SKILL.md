@@ -1,6 +1,6 @@
 ---
 name: payload-cli
-description: Read and write any Payload CMS 3.x project from the command line with the `pay` CLI - discover collections, query documents, create/update/delete, manage globals, versions and uploads, edit block layouts, write rich text as Markdown, run idempotent content migrations, preview drafts and check the keyword mapping for internal links. Use when the user asks to inspect or change Payload CMS content, or mentions payload.config.ts, a Payload collection, or a Payload admin panel.
+description: Read and write any Payload CMS 3.x project from the command line with the `pay` CLI - discover collections, query documents, create/update/delete, manage globals, versions and uploads, edit block layouts, write rich text as Markdown, run idempotent content migrations, preview drafts and run the internal-link engine (keyword mapping, link proposals, drafts, verification). Use when the user asks to inspect or change Payload CMS content, or mentions payload.config.ts, a Payload collection, or a Payload admin panel.
 ---
 
 # Payload CMS from the command line (`pay`)
@@ -491,11 +491,12 @@ binary by its absolute path (the hint prints the exact `ln -sf` fix). More recip
 
 ---
 
-## 12. Internal links: the keyword mapping
+## 12. Internal links: `pay links`
 
-`pay links` is the internal-link engine. Today it checks, versions and looks up the
-**keyword mapping**: a CSV exported from a spreadsheet that gives each target page its
-main keyword, keywords, link variants and cluster. Local files only, no profile needed.
+`pay links` is the internal-link engine. It links phrases that already exist in the
+editorial text to the page the **keyword mapping** assigns them to: a CSV exported from a
+spreadsheet that gives each target page its main keyword, keywords, link variants and
+cluster. The mapping verbs are local files only, no profile needed.
 
 ```bash
 pay links mapping validate mapping.csv --language de                    # every problem by sheet row
@@ -512,6 +513,40 @@ pay links mapping show snapshots/latest.json 'Urlaub auf Sardinien'     # which 
   own the phrase: fix the sheet or choose by URL, never take `matches[0]`.
 * Phrases match the way a German reader reads them (case, ä/ae, hyphens, compounds,
   inflection, word order), but only as whole words: "Rom" never matches "Romantik".
+
+The engine works in a **workspace** (`--dir`, `$PAY_LINKS_DIR`, default `./links`) made by
+`pay links init`: `links.toml` plus `state/`. One command runs per workspace at a time
+(`links_locked`, exit 3: wait and retry).
+
+```bash
+pay links init --project demo --language de --collections pages,posts   # proposes the rich-text fields
+pay links index sync                       # read the site (changed pages only)
+pay links graph report --out md            # inbound links per target, orphans
+pay links basics run                       # one cycle → proposals; nothing is written to the site
+pay links proposals list --status proposed # best first; band = accept|review|reject|unjudged
+pay links proposals approve <id>... --by NAME    # or: reject <id> --note 'why'
+pay links apply <id>... --yes              # writes DRAFTS (backup + audit); L2
+pay links publish <id>... --yes            # a separate approval
+pay links verify --live                    # links still there? targets 200/indexable?
+pay links revert <id>... --yes             # takes a link back; the text is as before
+pay links optimize --target 'Sardinien Urlaub' --mode draft   # a campaign for one page
+pay links eval --calibrate --write         # measure models, store thresholds
+pay links models check                     # is the model server up
+```
+
+* **Never approve for a person.** Approve or reject only when the user decided; a
+  rejection is remembered and the suggestion never comes back for that paragraph.
+* `apply` writes drafts. A page with someone else's unpublished draft fails that proposal
+  with `pending_draft` — never work around it; it is an editor's work in progress.
+  `stale` means the paragraph changed since the proposal: run `basics run` again.
+* `basics run --auto --yes` approves only the accept band and publishes only when
+  `links.toml` says `publish = "auto"`; that switch is a person's decision.
+* Priority-2 proposals (from `optimize --mode draft`) add a sentence: show the editor
+  `original` and `proposed` (`proposals export --format html`) before approving.
+* Remove an engine link with `revert`, never by editing the page: the ledger must know.
+* Keys come from the environment (`AI_GATEWAY_API_KEY`, `ANTHROPIC_API_KEY`, or the
+  variable `[models] key_env` names), never from `links.toml`. `hosted = false` forbids
+  hosted models (`model_unsupported`).
 
 ---
 

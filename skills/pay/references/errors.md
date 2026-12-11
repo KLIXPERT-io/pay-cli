@@ -61,15 +61,15 @@ the bytes differ from the wire.
 |---|---|---|---|
 | 0 | success | — | — |
 | 1 | generic / internal | no | `internal`, `unknown`, `cache_corrupt`, `update_verification_failed`, `audit_write_failed`, `backup_failed` |
-| 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed` |
-| 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`) |
-| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match` |
-| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `backup_target_mismatch`, `mapping_invalid` |
-| 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not** retried), `server_unavailable` (502/504), `non_json_response` |
+| 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed`, `model_auth` |
+| 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`), `links_locked` |
+| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match`, `proposal_not_found` |
+| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `backup_target_mismatch`, `mapping_invalid`, `proposal_state`, `links_input_invalid` |
+| 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not** retried), `server_unavailable` (502/504), `non_json_response`, `model_unavailable` |
 | **7** | **partial failure** | **never** | `partial_failure` |
 | 8 | access denied — identity valid, permission not | no | `access_denied`, `admin_access_denied`, `preview_denied` |
 | 9 | config / profile | no | `config_missing`, `config_secret_in_plaintext`, `profile_unknown`, `base_url_invalid`, `endpoint_not_payload`, `auth_collection_unknown`, `preview_secret_missing` |
-| 10 | capability / discovery | no | `collection_unknown`, `global_unknown`, `feature_unavailable`, `operation_unsupported` (501), `discovery_failed`, `graphql_disabled`, `schema_stale`, `block_type_unknown`, `preview_failed` |
+| 10 | capability / discovery | no | `collection_unknown`, `global_unknown`, `feature_unavailable`, `operation_unsupported` (501), `discovery_failed`, `graphql_disabled`, `schema_stale`, `block_type_unknown`, `preview_failed`, `model_unsupported` |
 | 11 | confirmation required | no | `confirmation_required` |
 
 `pay` never uses 125–128 or 130; those belong to the shell.
@@ -85,6 +85,25 @@ Both are local: nothing was sent to Payload.
 
 Warnings of a mapping arrive as `mapping_<code>` (`mapping_keyword_overlap`, …) with the
 rows in `paths`; `mapping_ambiguous` means `show` found several owners for one phrase.
+
+### The link-engine codes (`pay links …`)
+
+| Code | Exit | Means | Do |
+|---|---|---|---|
+| `links_locked` | 3 | another `pay links` command runs on this workspace | wait and retry; a lock older than 24 h is taken over by itself |
+| `proposal_not_found` | 4 | no proposal with that id in the workspace | `pay links proposals list` shows the ids; check `--dir` |
+| `proposal_state` | 5 | the proposal cannot move there (approving a reverted one, publishing one never drafted) | `pay links proposals show <id>` shows its status and history |
+| `links_input_invalid` | 5 | exclusions, protected phrases, Search Console numbers or the test set have errors | `error.failures[]` by spreadsheet row; fix the sheet and export again |
+| `model_unavailable` | 6 | a model server did not answer or timed out (retriable) | `pay links models check`; raise `[models] timeout` |
+| `model_auth` | 2 | a hosted model refused the key or the quota is spent | check `AI_GATEWAY_API_KEY` / `ANTHROPIC_API_KEY` |
+| `model_unsupported` | 10 | the server lacks the model or endpoint, or `hosted = false` forbids it | `pay links models check` lists what answers |
+
+Per-proposal failures of `apply`/`publish`/`revert` are in `error.failures[].code`:
+`pending_draft` (someone's unpublished draft — leave it), `draft_changed` (the draft is no
+longer only the engine's), `unpublished_links` (publishing the page would also publish
+other drafted engine links: name them in the same call or revert them), `paragraph_missing`,
+`link_missing`, `no_drafts` (needs `--publish`), `edit_refused`, `diff_outside_paragraph`. Some done and some failed is
+`partial_failure` (exit 7): the done ones are recorded in `data.done`.
 
 ### 3a. The edit-pipeline codes
 

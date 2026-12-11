@@ -511,18 +511,26 @@ website template's `/next/preview` route. It needs the site's preview secret, fr
 agent-browser or curl, so you can look at a draft without publishing it. PayCLI never prints
 the secret or the cookie value.
 
-### Internal links: the keyword mapping
+### Internal links
 
 ```sh
-pay links mapping validate mapping.csv --language de      # every problem by spreadsheet row
-pay links mapping import mapping.csv --language de --out snapshots/latest.json
-pay links mapping show snapshots/latest.json 'Urlaub auf Sardinien'
+pay links mapping validate mapping.csv --language de      # the keyword mapping, by spreadsheet row
+pay links init --project demo --language de --collections pages,posts
+pay links index sync                                      # read the site, changed pages only
+pay links basics run                                      # one cycle → link proposals
+pay links proposals export --format html --out review.html
+pay links proposals approve lp-3f2a9c01de && pay links apply lp-3f2a9c01de --yes   # a draft
+pay links publish lp-3f2a9c01de --yes && pay links verify --live
+pay links optimize --target 'Sardinien Urlaub' --mode draft   # a campaign for one page
 ```
 
-The start of an internal-link engine whose logic is
-[interlink](https://github.com/KLIXPERT-io/interlink). The keyword mapping is a CSV exported
-from a spreadsheet that gives each page its keywords and link variants; the format is in
-interlink's [INPUT-FORMATS.md](https://github.com/KLIXPERT-io/interlink/blob/main/docs/INPUT-FORMATS.md).
+An internal-link engine whose logic is [interlink](https://github.com/KLIXPERT-io/interlink).
+It links phrases that already exist in the editorial text to the page a keyword mapping (a
+CSV exported from a spreadsheet; format in interlink's
+[INPUT-FORMATS.md](https://github.com/KLIXPERT-io/interlink/blob/main/docs/INPUT-FORMATS.md))
+assigns them to. Rules find the phrases, optional models (a local OpenAI-compatible server,
+or hosted ones) judge the meaning, and every link is a reviewed proposal, written as a draft
+with a backup and an audit record, published separately and taken back with `revert`.
 
 ### Files
 

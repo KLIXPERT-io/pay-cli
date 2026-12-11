@@ -28,6 +28,12 @@
 //   - IsEditorState, Walk, NodeTypes: recognise and traverse a state.
 //   - StripFrontmatter: drop a leading YAML block before converting (only a
 //     block whose lines look like YAML; a leading rule is content).
+//   - Blocks: the text blocks of a state (paragraphs, headings, quotes, list
+//     items) with their text, text runs and links, addressed by node path.
+//   - WrapLink, InsertText, RemoveLink, RemoveInserted: link edits on one
+//     block, by path and byte offset, on a copy of the state (edit.go states
+//     the invariants); InternalLinkFields / CustomLinkFields build the link
+//     fields; failures are *EditError with a stable Code (EditCode).
 //
 // # Dialect
 //
