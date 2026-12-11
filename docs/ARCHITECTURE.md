@@ -317,6 +317,7 @@ pay-cli/
     │                   outline.go        # DocTree: every row array of a document (§9.13)
     ├── lexical/        doc.go  nodes.go  mdblock.go  mdinline.go  frommd.go  tomd.go
     │                   plaintext.go  placeholder.go  testdata/{golden,md,fuzz}/     # §9.12 — pure
+    │                   blocks.go  edit.go  # paragraphs with offsets; link edits (§9.18.4) — pure
     ├── docdiff/        docdiff.go  patch.go  path.go  richtext.go                   # §9.14.5 — pure
     ├── orphans/        orphans.go                                                   # §10.2.1.8 — pure
     ├── manifest/       manifest.go  ref.go  order.go     # §9.15 — reads manifest files; no HTTP
@@ -340,7 +341,10 @@ pay-cli/
                         pipeline.go  blocks.go  blocks_path.go  apply.go        # §9.11
                         blocks_catalog.go  blocks_census.go                     # §7.10c
                         lexical.go  richtext.go  outline.go  diff.go            # §9.12–§9.14
-                        links.go                                                # §9.18
+                        links.go  links_ws.go  links_init.go  links_index.go    # §9.18
+                        links_graph.go  links_engine.go  links_basics.go        # §9.18
+                        links_optimize.go  links_proposals.go  links_apply.go   # §9.18
+                        links_verify.go  links_eval.go  links_models.go         # §9.18
                         refs.go  upsert.go  plan.go  sync.go                    # §9.15
                         docresolve.go  url.go  url_preview.go                   # §9.16, §9.17
                         orphans.go  reset_nested.go  pubguard.go                # §10.2.1–§10.2.3
@@ -387,7 +391,7 @@ pay-cli/
 Direct (8):
 
 ```
-github.com/KLIXPERT-io/interlink v0.1.0   the internal-link engine's logic, §9.18 (MIT, +2 indirects)
+github.com/KLIXPERT-io/interlink v0.2.0   the internal-link engine's logic, §9.18 (MIT, +19 indirects)
 github.com/spf13/cobra          v1.10.2   command tree, completions
 github.com/spf13/pflag          v1.0.10   declared direct: help generation introspects FlagSets
 github.com/BurntSushi/toml      v1.6.0    config
@@ -403,6 +407,10 @@ The internal-link release adds one: `interlink`, the library behind `pay links` 
 brings `blevesearch/snowballstem` (BSD, German stemming) and `golang.org/x/text` (Unicode
 normalisation), and it requires no newer version of anything PayCLI already uses. interlink
 keeps its own dependency list short for that reason: each of its dependencies is one of pay's.
+The model backends (§9.18.6) add the one large one: `anthropic-sdk-go/v2` for the hosted
+drafter, with 16 indirect modules of its own (OpenTelemetry API, `tidwall/gjson`/`sjson`,
+`invopop/jsonschema`, `go.yaml.in/yaml/v4`, …). It bumps nothing PayCLI already uses; the
+local and AI Gateway backends are plain `net/http`.
 
 The agent-ergonomics release adds **no dependency**: the Markdown parser and renderer of §9.12 are
 ~1.5k lines of stdlib Go (`html.UnescapeString` resolves entities), and the structural diff (§9.14),
@@ -2569,6 +2577,21 @@ pay links mapping validate <mapping.csv> [--language de|en] [--market M]
 pay links mapping import   <mapping.csv> --out <snapshot.json> [--language de|en] [--market M] [--project P]
 pay links mapping diff     <old> <new> [--language de|en] [--market M]
 pay links mapping show     <snapshot.json|mapping.csv> <url|/path|keyword> [--language de|en] [--market M]
+# §9.18 the engine. A workspace (--dir, $PAY_LINKS_DIR, ./links) holds links.toml and state/.
+pay links init [--project P] [--language de|en] [--market M] [--collections a,b] [--print] [--force]
+pay links index sync [--full]
+pay links graph report [--target T] [--top N] [--out md]
+pay links basics run [--auto] [--no-sync] [--full] [--no-models] [--recheck-targets] [--limit N]
+pay links optimize --target <url|phrase> [--mode analyze|draft] [--want N] [--top-k N] [--paraphrase] [--no-sync]
+pay links proposals list|export [--status S]... [--mode M] [--band B] [--source REF] [--target URL] [--run ID]
+                    [--format md|html|json|gold] [--out FILE]
+pay links proposals show <id> | approve <id>... | reject <id>... [--note T] [--by NAME]
+pay links apply   <id>... [--publish] [--dry-run] [--yes]
+pay links publish <id>... [--dry-run] [--yes]
+pay links revert  <id>... [--draft-only] [--dry-run] [--yes]
+pay links verify  [id]... [--live]
+pay links eval    [--gold FILE] [--calibrate [--write]] [--min-precision P] [--cached]
+pay links models check [--draft]
 
 pay raw <GET|POST|PATCH|DELETE> <path> [--query k=v]... [--data JSON] [--file F] [--raw-body]
 pay config get|set|unset|list|paths|explain
@@ -4062,6 +4085,130 @@ profile; they read local files, and `import` writes one.
 
 `--language` and `--market` fill rows whose cells are empty. The import clock is `rt.Now()`.
 
+#### 9.18.1 The workspace
+
+Everything else works in a **workspace** folder (`--dir`, else `$PAY_LINKS_DIR`, else
+`./links`), created by `pay links init`: `links.toml` (project, language, market, the input
+files, the editorial fields per collection, budgets, models, thresholds, `publish = "manual"
+| "auto"`, `hosted`), the input CSVs, and `state/` (git-ignored, files 0600, each rewritten
+through `fsatomic`): `index.json`, `proposals.json`, `runs.jsonl`, `cache.json` (model
+answers), `targets.json` (live checks) and `snapshots/<km-id>.json`. `links.toml` is decoded
+strictly (an unknown key is `config_missing` naming it); keys never go in it, only the name
+of an environment variable (`[models] key_env`). `state/lock` (O_EXCL; command, pid, time, host)
+lets one command run per workspace; a second one fails with **`links_locked`** (exit 3,
+retriable). A lock whose process no longer runs on this host, or older than 24 h, is taken
+over with warning `links_lock_taken_over` (moved aside and re-read, so two runs never
+remove each other's fresh lock); a run removes the lock only while it still holds it. `init --collections` reads five
+documents per collection and proposes the rich-text paths (`layout[*].richText`).
+
+#### 9.18.2 Index and graph
+
+`index sync` lists every document of each configured collection with `select=id,updatedAt`
+and `draft=true`, then reads only those changed since the last sync (all with `--full`) in
+chunks of 50 by `where[id][in]`, newest version first; a bare read of the drafts tells a
+never-published page from a published one with a **newer draft** (both are work in
+progress: the engine proposes nothing there, `pending_draft`). Each configured rich-text
+field becomes paragraphs through `lexical.Blocks` (text, kind, runs with format, links with
+offsets), the page URL comes from §9.16's path ladder over `site_url`, and every link gets a
+target key: the canonical URL, also for an internal link whose document is indexed,
+else `doc:collection/id`. Pages removed from the CMS or from `links.toml` leave the index. A
+changed mapping snapshot is reported as `data.mapping_diff`. `graph report` (L0, offline)
+counts per target the inbound links, sources, the engine's share and the anchors' variety,
+and lists orphans and unindexed targets.
+
+#### 9.18.3 Basics and optimize
+
+`basics run` is one cycle (interlink's pipeline): sync (unless `--no-sync`) → `match.Find`
+per linkable paragraph → `guard.Evaluate` (every rule, each a reason code: `self_link`,
+`already_linked`, `inside_link`, `not_editorial`, `protected`, `never_anchor`, `ambiguous`,
+`target_paused`, `target_not_ok`, `excluded_source|target`, `pending_draft`,
+`rejected_before`, `mixed_format`) → a live check of the targets still in play (`SiteGet`:
+200, no `noindex`, canonical to itself; cached 24 h in `targets.json`) → the judge on what
+passed (`--no-models` skips it: band `unjudged`) → `plan.Select` (budgets per page,
+paragraph, target and density; ranking) → `book.Add`. Ids are a hash of what the proposal
+says, so a second cycle finds the same proposals again instead of adding copies; open
+proposals whose paragraph changed or whose rule now fails become `stale`. `--auto` approves
+the accept band (never a derived match) and runs §9.18.4's apply on every approved
+proposal; it publishes only when `links.toml` has `publish = "auto"`.
+
+`optimize --target` builds a campaign for one target: `plan.Sources` (cluster, adjacent
+clusters, parents and hubs, the target's own links, and with an embedder the `--top-k`
+most similar pages), the target's phrases there (with `--paraphrase` also drafter variants,
+`derived`), the same rules and judge, `--want` as the target budget. `--mode draft` asks the
+drafter for one added sentence in pages without an anchor: `draft.Check` refuses anything
+but one insertion, the anchor once, protected phrases untouched, ≤ 25 words, no near copy;
+the judge scores the survivors and `draft.Pick` keeps one (a priority-2 proposal with
+`insert`). Nothing is written to the site.
+
+#### 9.18.4 Apply, publish, revert
+
+L2 like `sync` (confirmation once per invocation; `--dry-run` writes nothing, not even the
+ledger). Per page: read the newest version in the locale **without fallback** (§7.9a: an
+untranslated field reads empty, so a write never stores the default locale's text as a
+translation); the index reads the same way. If the newest version differs from the
+stored one and is not the engine's own last write, the page has someone's unpublished
+work and every proposal on it fails **`pending_draft`** (`draft_changed` for `publish`).
+"The engine's own" is the ledger's `writes` record: after every write (apply, publish,
+revert) the page is read back and its `updatedAt` and a hash of its content are stored;
+a newer draft matches only if both are equal. The index uses the `updatedAt` alone, so the
+engine's draft does not make the next cycle see a pending draft (and the page's other
+approved proposals stay approved). Each proposal is re-checked on the current text (a changed paragraph or
+rule → `stale`), located by paragraph hash, and edited with `lexical.WrapLink` (the anchor
+becomes a link; plain text unchanged) or `lexical.InsertText` (priority 2). The link is
+internal when the target is an indexed document, else a custom URL (a path on the site's
+own host). Before the write, a structural diff must touch only the edited paragraphs
+(`diff_outside_paragraph` otherwise); the write is `runUpdateOne` with backups, audit and
+the publication check, as a draft (`draft=true`); `--publish` then publishes it. A
+collection without drafts (by discovery, or because the read shows no `_status`) needs
+`--publish` (`no_drafts`). Within one paragraph links are set before an inserted sentence.
+`publish` publishes a page only while its newest version is still the engine's
+(`draft_changed` otherwise); a page already published by other means counts only if the
+engine's link is on it (`link_missing`). Publishing publishes the whole page, so every
+verb that publishes (`publish`, `apply --publish`, `revert` of a live link) is refused
+with **`unpublished_links`** while the page holds drafted engine links that are not in
+the call: nobody approved publishing them. `revert` removes the engine's
+link (`lexical.RemoveLink`, found by paragraph hash, anchor and target, not by a stored
+node path) or the inserted sentence (`lexical.RemoveInserted`); the text is byte-identical
+to before. A revert of a live link publishes the removal unless `--draft-only` (refused on a
+collection without drafts, where it would go live anyway). Per-proposal
+failures are `error.failures[]`; some done and some failed is `partial_failure` (exit 7).
+
+#### 9.18.5 Proposals and verify
+
+A proposal moves proposed → approved → drafted → published → verified, or to rejected,
+stale or reverted; any other move is **`proposal_state`** (exit 5), an unknown id
+**`proposal_not_found`** (exit 4). A rejection is remembered by paragraph hash, anchor and
+target, and that candidate fails `rejected_before` until the paragraph changes. A revert,
+and a link `verify` finds gone, are remembered the same way, so a link an editor removed
+is not proposed again; `optimize --mode draft` drafts no sentence into a paragraph with
+such a record for the target, nor where one is already proposed or set. `export`
+renders a review sheet (Markdown, self-contained HTML with the anchor marked, JSON) or, with
+`--format gold`, the decided proposals as rows of eval's test set. `verify` reads every page
+with an engine link: on the published page → `verified`; only in the draft → unchanged;
+a draft published outside pay → `published`; gone → `reverted` (never set again by the
+engine). `--live` re-checks every target; links whose phrase or target the mapping no longer
+has are listed in `data.mapping_changed`.
+
+#### 9.18.6 Models and eval
+
+`[models]` names the backends: `server` (one OpenAI-compatible base URL: llama.cpp, Ollama,
+vLLM, TEI) for `embedder`, `reranker` (`rerank_api` jina|tei) and `local:` decider and
+drafter (`decider_options`/`drafter_options` are extra request fields, e.g. Qwen3's
+`enable_thinking = false`); `jev:` is the AI Gateway Decisions API (`AI_GATEWAY_API_KEY`)
+and `anthropic:` the Anthropic API (`ANTHROPIC_API_KEY`, default `claude-opus-5-5`).
+`hosted = false` refuses both with **`model_unsupported`** (exit 10). Model calls use
+`App.HTTP` (proxy from the environment) and `[models] timeout`. Backend failures map to
+**`model_unavailable`** (exit 6, retriable), **`model_auth`** (exit 2), `rate_limited` or
+`model_unsupported`. The judge's answers are cached in `cache.json` by model id (version
+included), stage, question and input. `models check` asks each role one small question.
+`eval` reads `gold.csv` (or `--gold`), fills missing target profiles from the mapping and
+index, asks every model about every item with an empty cache, and reports precision in the
+accept band, recall, review share, lost positives and time and cost per 1,000; `--calibrate`
+searches the thresholds that reach `--min-precision` (0.97) with the most automatic recall,
+and `--write` replaces only the `[thresholds]` section of `links.toml`. Input files with
+errors (exclusions, protected phrases, Search Console numbers, the test set) are
+**`links_input_invalid`** (exit 5) with one failure per row.
+
 ---
 
 ## 10. Output
@@ -4735,15 +4882,15 @@ two client-side** and diagnoses the third:
 |---|---|---|---|
 | 0 | success | — | — |
 | 1 | generic / internal | no | `internal`, `unknown`, `cache_corrupt`, `update_verification_failed`, `audit_write_failed`, `backup_failed` |
-| 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed` |
-| 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`) |
-| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match` |
-| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `backup_target_mismatch`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `mapping_invalid` |
-| 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not retried**), `server_unavailable` (502/504), `non_json_response` |
+| 2 | auth — *your credentials* | no | `auth_missing`, `auth_invalid`, `auth_required`, `auth_locked`, `auth_unverified_email`, `auth_insecure_permissions`, `auth_helper_failed`, `model_auth` |
+| 3 | throttled / temporarily unavailable | **yes** | `rate_limited` (429), `doc_locked` (423), `server_busy` (503 with `Retry-After`), `links_locked` |
+| 4 | not found | no | `doc_not_found`, `route_not_found`, `version_not_found`, `selector_no_match`, `not_published`, `ref_unresolved`, `mapping_no_match`, `proposal_not_found` |
+| 5 | validation / bad input | no | `validation_failed`, `query_path_invalid`, `invalid_args`, `invalid_where_syntax`, `invalid_sort_field`, `unknown_field`, `invalid_option`, `invalid_id`, `bad_request_body`, `where_required`, `file_missing`, `not_upload_collection`, `unsupported_operator`, `bulk_limit_exceeded`, `request_too_large`, `format_unsupported`, `invalid_path_expr`, `selector_ambiguous`, `field_ambiguous`, `no_input`, `no_edits`, `not_rich_text`, `richtext_rendered`, `backup_target_mismatch`, `slug_ambiguous`, `match_ambiguous`, `ref_ambiguous`, `ref_cycle`, `manifest_invalid`, `mapping_invalid`, `proposal_state`, `links_input_invalid` |
+| 6 | network / server | **yes**, except 500 | `network_unreachable`, `dns_failure`, `tls_error`, `timeout`, `server_error` (500, **not retried**), `server_unavailable` (502/504), `non_json_response`, `model_unavailable` |
 | 7 | **partial failure** | **never** | `partial_failure` |
 | 8 | **access denied** — identity valid, permission not | no | `access_denied`, `admin_access_denied`, `preview_denied` |
 | 9 | **config / profile** | no | `config_missing`, `config_secret_in_plaintext`, `profile_unknown`, `base_url_invalid`, `endpoint_not_payload`, `auth_collection_unknown`, `preview_secret_missing` |
-| 10 | **capability / discovery** | no | `collection_unknown`, `global_unknown`, `feature_unavailable`, `operation_unsupported` (501), `discovery_failed`, `graphql_disabled`, `schema_stale`, `block_type_unknown`, `preview_failed` |
+| 10 | **capability / discovery** | no | `collection_unknown`, `global_unknown`, `feature_unavailable`, `operation_unsupported` (501), `discovery_failed`, `graphql_disabled`, `schema_stale`, `block_type_unknown`, `preview_failed`, `model_unsupported` |
 | 11 | **confirmation required** | no | `confirmation_required` |
 
 Never uses 125–128 or 130 (shell/signal territory). A unit test asserts the `Code → exit` map is
@@ -4766,6 +4913,13 @@ Never uses 125–128 or 130 (shell/signal territory). A unit test asserts the `C
 | `manifest_invalid` | 5 | a manifest cannot be planned; `error.failures[]` names every item (§9.15.3) |
 | `mapping_invalid` | 5 | a keyword mapping with errors, not CSV, or a hand-edited snapshot; `error.failures[]` names every error by spreadsheet row (§9.18) |
 | `mapping_no_match` | 4 | `pay links mapping show` found no target for the URL, path or keyword (§9.18) |
+| `links_locked` | 3 | another `pay links` command holds the workspace's `state/lock`; retriable (§9.18.1) |
+| `proposal_not_found` | 4 | no proposal with that id in the workspace (§9.18.5) |
+| `proposal_state` | 5 | a status change the proposal's life cycle does not allow (§9.18.5) |
+| `links_input_invalid` | 5 | an input file of the workspace has errors; `error.failures[]` names every row (§9.18.6) |
+| `model_unavailable` | 6 | a model server did not answer, timed out or answered nonsense; retriable (§9.18.6) |
+| `model_auth` | 2 | a hosted model refused the key, or its quota is spent (§9.18.6) |
+| `model_unsupported` | 10 | the backend lacks the endpoint or model, or `hosted = false` forbids it (§9.18.6) |
 | `preview_denied` | 8 | the site's preview route answered 401/403 (§9.16.3) |
 | `preview_secret_missing` | 9 | `pay url --preview` with `{secret}` in `preview_path` and nothing resolved; raised before any request (§5.5) |
 | `preview_failed` | 10 | 404 at `preview_path`, or no usable cookie issued (§9.16.3) |

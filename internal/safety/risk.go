@@ -146,6 +146,29 @@ const (
 	CmdLinksMappingDiff     = "links mapping diff"
 	CmdLinksMappingShow     = "links mapping show"
 
+	// The rest of `pay links` works on a local workspace (links.toml and
+	// state/). Index, graph, cycles, proposals, eval and the checks read the
+	// site at most and write only the workspace, so they are L0 like the
+	// mapping verbs. apply, publish and revert write documents through the
+	// update path; they address several documents in one invocation and
+	// are L2 like sync: a prompt on a TTY, --yes everywhere else.
+	CmdLinksInit             = "links init"
+	CmdLinksIndexSync        = "links index sync"
+	CmdLinksGraphReport      = "links graph report"
+	CmdLinksBasicsRun        = "links basics run"
+	CmdLinksOptimize         = "links optimize"
+	CmdLinksProposalsList    = "links proposals list"
+	CmdLinksProposalsShow    = "links proposals show"
+	CmdLinksProposalsApprove = "links proposals approve"
+	CmdLinksProposalsReject  = "links proposals reject"
+	CmdLinksProposalsExport  = "links proposals export"
+	CmdLinksVerify           = "links verify"
+	CmdLinksEval             = "links eval"
+	CmdLinksModelsCheck      = "links models check"
+	CmdLinksApply            = "links apply"
+	CmdLinksPublish          = "links publish"
+	CmdLinksRevert           = "links revert"
+
 	// CmdApply is the pipeline's write half: one PATCH, one document,
 	// addressed by the id the upstream envelope carries. It is exactly as
 	// risky as `pay update <id>` and is levelled with it.
@@ -199,6 +222,11 @@ var readCommands = map[string]bool{
 	CmdLexicalFromMD: true, CmdLexicalToMD: true, CmdLexicalText: true,
 	CmdLinksMappingValidate: true, CmdLinksMappingImport: true,
 	CmdLinksMappingDiff: true, CmdLinksMappingShow: true,
+	CmdLinksInit: true, CmdLinksIndexSync: true, CmdLinksGraphReport: true,
+	CmdLinksBasicsRun: true, CmdLinksOptimize: true, CmdLinksProposalsList: true,
+	CmdLinksProposalsShow: true, CmdLinksProposalsApprove: true,
+	CmdLinksProposalsReject: true, CmdLinksProposalsExport: true,
+	CmdLinksVerify: true, CmdLinksEval: true, CmdLinksModelsCheck: true,
 	CmdDiff: true, CmdOutline: true, CmdPlan: true,
 }
 
@@ -254,7 +282,8 @@ func (o Op) Level() Level {
 	switch cmd {
 	case CmdCreate, CmdUpload, CmdDuplicate, CmdUpdate, CmdApply, CmdPublish, CmdRestore, CmdUpsert:
 		return L1
-	case CmdUnpublish, CmdGlobalsUpdate, CmdVersionsRestore, CmdBackupsRestore, CmdBackupsPrune, CmdSync:
+	case CmdUnpublish, CmdGlobalsUpdate, CmdVersionsRestore, CmdBackupsRestore, CmdBackupsPrune, CmdSync,
+		CmdLinksApply, CmdLinksPublish, CmdLinksRevert:
 		return L2
 	case CmdDelete:
 		if o.Permanent || o.HardDelete || !o.TrashEnabled {
@@ -325,6 +354,10 @@ func (o Op) Action() string {
 		return ActionTrash
 	case CmdRaw:
 		return ActionRaw
+	case CmdLinksApply, CmdLinksRevert:
+		return ActionUpdate
+	case CmdLinksPublish:
+		return ActionPublish
 	case CmdUpsert, CmdSync:
 		// Both issue ordinary creates and updates; the audit record keeps the
 		// command name (which invocation did it) and says which write it was.

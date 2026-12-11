@@ -362,31 +362,42 @@ type linkTarget struct {
 // AutoLinkNode is the same element with type "autolink", version 2, and the
 // fields the editor's AutoLinkPlugin writes: {linkType:"custom", url}.
 func newLink(t linkTarget, children []any) Node {
-	n := element("link", children)
-	fields := map[string]any{}
-	switch {
-	case t.autolink:
-		n["type"] = "autolink"
-		n["version"] = 2
-		fields["linkType"] = "custom"
-		fields["url"] = t.url
-	case t.internal:
-		n["version"] = 3
-		fields["linkType"] = "internal"
-		fields["newTab"] = t.newTab
-		if t.relation == "" {
-			fields["doc"] = nil
-		} else {
-			fields["doc"] = map[string]any{"relationTo": t.relation, "value": t.docID}
-		}
-	default:
-		n["version"] = 3
-		fields["linkType"] = "custom"
-		fields["newTab"] = t.newTab
-		fields["url"] = t.url
-	}
+	fields := t.fields()
 	for k, v := range t.extra {
 		fields[k] = v
+	}
+	if t.autolink {
+		return linkElement("autolink", fields, children)
+	}
+	return linkElement("link", fields, children)
+}
+
+// fields is the link's `fields` object for t, the {…} attributes aside. It is
+// also what InternalLinkFields and CustomLinkFields return, so a link the
+// editing functions insert carries exactly the fields FromMarkdown writes.
+func (t linkTarget) fields() map[string]any {
+	switch {
+	case t.autolink:
+		return map[string]any{"linkType": "custom", "url": t.url}
+	case t.internal:
+		var doc any
+		if t.relation != "" {
+			doc = map[string]any{"relationTo": t.relation, "value": t.docID}
+		}
+		return map[string]any{"doc": doc, "linkType": "internal", "newTab": t.newTab}
+	}
+	return map[string]any{"linkType": "custom", "newTab": t.newTab, "url": t.url}
+}
+
+// linkElement is LinkNode.exportJSON (typ "link", version 3) or
+// AutoLinkNode.exportJSON (typ "autolink", version 2): an element plus the
+// fields object. FromMarkdown and the link edits (WrapLink, InsertText) both
+// build their link nodes here.
+func linkElement(typ string, fields map[string]any, children []any) Node {
+	n := element(typ, children)
+	n["version"] = 3
+	if typ == "autolink" {
+		n["version"] = 2
 	}
 	n["fields"] = fields
 	return n

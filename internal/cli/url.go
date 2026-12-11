@@ -324,8 +324,14 @@ type urlDocs struct {
 // read and every save is live.
 func fetchURLDocs(ctx context.Context, client *payload.Client, t *collTarget, cfg *config.Resolved,
 	id, locale string) (*urlDocs, error) {
+	return fetchURLDocsWith(ctx, client, t, cfg, id, query.Params{Depth: query.IntPtr(0), Locale: locale})
+}
+
+// fetchURLDocsWith is fetchURLDocs with the caller's base parameters (locale
+// and fallback), for readers that write the document back.
+func fetchURLDocsWith(ctx context.Context, client *payload.Client, t *collTarget, cfg *config.Resolved,
+	id string, base query.Params) (*urlDocs, error) {
 	opts := []payload.Option{payload.WithClassify(classifyFor(t, cfg, nil)), payload.WithKnownRoute()}
-	base := query.Params{Depth: query.IntPtr(0), Locale: locale}
 	out := &urlDocs{}
 	if !hasDrafts(t) {
 		doc, _, err := client.Get(ctx, t.Slug, id, base, opts...)

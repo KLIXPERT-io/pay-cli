@@ -38,16 +38,36 @@ func newLinksCmd(rt *Runtime) *cobra.Command {
 	cmd := &cobra.Command{
 		GroupID: GroupOther,
 		Use:     "links",
-		Short:   "Internal links: check, version and look up the keyword mapping (local, no network)",
+		Short:   "Internal links: propose, review, write and maintain links from the keyword mapping",
 		Long: `The internal-link engine links phrases that already exist in the editorial text to the
 page the keyword mapping assigns them to. Its logic is the interlink module
 (github.com/KLIXPERT-io/interlink); these commands are the CLI around it.
 
-Available now: the keyword mapping, a CSV exported from a spreadsheet, which every
-later step of the engine reads.`,
+Rules find the phrases; models only judge whether the meaning fits in context; every
+write goes through pay's update path as a draft, with a backup and an audit record, and
+publishing is a separate approval. The engine records every link it sets and never
+touches links written by editors.
+
+A workspace (pay links init) holds links.toml, the mapping CSV and the engine's state.
+The flow: index sync → basics run (or optimize) → proposals approve → apply → publish →
+verify.`,
 	}
-	cmd.AddCommand(newLinksMappingCmd(rt))
-	SetHelp(cmd, linksMappingFamilyHelp())
+	cmd.AddCommand(
+		newLinksMappingCmd(rt),
+		newLinksInitCmd(rt),
+		newLinksIndexCmd(rt),
+		newLinksGraphCmd(rt),
+		newLinksBasicsCmd(rt),
+		newLinksOptimizeCmd(rt),
+		newLinksProposalsCmd(rt),
+		newLinksApplyCmd(rt),
+		newLinksPublishCmd(rt),
+		newLinksRevertCmd(rt),
+		newLinksVerifyCmd(rt),
+		newLinksEvalCmd(rt),
+		newLinksModelsCmd(rt),
+	)
+	SetHelp(cmd, linksFamilyHelp())
 	return cmd
 }
 
@@ -74,6 +94,43 @@ the way a German reader would: case, umlauts (ä = ae), hyphens and compounds
 	)
 	SetHelp(cmd, linksMappingFamilyHelp())
 	return cmd
+}
+
+// linksFamilyHelp is the help of `pay links` itself: the whole flow.
+func linksFamilyHelp() *Help {
+	return &Help{
+		Synopsis: []string{
+			"pay links init [--collections a,b]            create the workspace (links.toml)",
+			"pay links mapping validate|import|diff|show   the keyword mapping",
+			"pay links index sync [--full]                 read the site's editorial text and links",
+			"pay links graph report                        links per target, orphans, anchors",
+			"pay links basics run [--auto]                 one cycle: propose (or apply) links",
+			"pay links optimize --target <url|keyword>     a campaign for one target page",
+			"pay links proposals list|show|approve|reject|export",
+			"pay links apply|publish|revert <id>...        write, publish, take back (drafts first)",
+			"pay links verify [--live]                     check the engine's links and the targets",
+			"pay links eval [--calibrate]                  measure models and thresholds on the test set",
+			"pay links models check                        are the model backends up",
+		},
+		Output: OutputSpec{Kind: output.KindOpResult, Skeleton: `see each subcommand`},
+		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal, apierr.ExitAuth, apierr.ExitThrottled, apierr.ExitNotFound,
+			apierr.ExitValidation, apierr.ExitNetwork, apierr.ExitPartial, apierr.ExitAccessDenied, apierr.ExitConfig,
+			apierr.ExitCapability, apierr.ExitConfirmationRequired},
+		Examples: []Example{
+			{Why: "set up a workspace and read the site", Cmd: "pay links init --project demo --collections pages,posts && pay links index sync"},
+			{Why: "a nightly cycle that only proposes", Cmd: "pay links basics run"},
+			{Why: "review, write as drafts, publish", Cmd: "pay links proposals export --status proposed --format html --out review.html"},
+		},
+		Mistakes: []Mistake{
+			{Wrong: "Editing links.toml thresholds by feel.",
+				Right: "Measure: `pay links eval --calibrate` picks thresholds from the labelled test set."},
+			{Wrong: "Switching on publish = \"auto\" before measuring.",
+				Right: "Run proposal-only cycles and check the precision in the accept band first (plan: ≥ 0.97 over 4 weeks)."},
+			{Wrong: "Deleting an engine link in the admin.",
+				Right: "Use `pay links revert <id>`: the ledger then knows the link is gone and never sets it again by itself."},
+		},
+		SeeAlso: []string{"pay links init --help", "pay links basics run --help"},
+	}
 }
 
 // linksMappingExitCodes: the mapping verbs fail only on their input.

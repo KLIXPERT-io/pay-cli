@@ -71,15 +71,15 @@ func TestExitByClass(t *testing.T) {
 		codes []Code
 	}{
 		{ExitInternal, []Code{CodeInternal, CodeUnknown, CodeCacheCorrupt, CodeUpdateVerificationFailed, CodeAuditWriteFailed, CodeBackupFailed}},
-		{ExitAuth, []Code{CodeAuthMissing, CodeAuthInvalid, CodeAuthRequired, CodeAuthLocked, CodeAuthUnverifiedEmail, CodeAuthInsecurePermissions, CodeAuthHelperFailed}},
-		{ExitThrottled, []Code{CodeRateLimited, CodeDocLocked, CodeServerBusy}},
-		{ExitNotFound, []Code{CodeDocNotFound, CodeRouteNotFound, CodeVersionNotFound, CodeSelectorNoMatch, CodeNotPublished, CodeRefUnresolved, CodeMappingNoMatch}},
-		{ExitValidation, []Code{CodeValidationFailed, CodeQueryPathInvalid, CodeInvalidArgs, CodeInvalidWhereSyntax, CodeInvalidSortField, CodeUnknownField, CodeInvalidOption, CodeInvalidID, CodeBadRequestBody, CodeWhereRequired, CodeFileMissing, CodeNotUploadCollection, CodeUnsupportedOperator, CodeBulkLimitExceeded, CodeRequestTooLarge, CodeFormatUnsupported, CodeInvalidPathExpr, CodeSelectorAmbiguous, CodeFieldAmbiguous, CodeNoInput, CodeNoEdits, CodeNotRichText, CodeRichTextRendered, CodeBackupTargetMismatch, CodeSlugAmbiguous, CodeMatchAmbiguous, CodeRefAmbiguous, CodeRefCycle, CodeManifestInvalid, CodeMappingInvalid}},
-		{ExitNetwork, []Code{CodeNetworkUnreachable, CodeDNSFailure, CodeTLSError, CodeTimeout, CodeServerError, CodeServerUnavailable, CodeNonJSONResponse}},
+		{ExitAuth, []Code{CodeAuthMissing, CodeAuthInvalid, CodeAuthRequired, CodeAuthLocked, CodeAuthUnverifiedEmail, CodeAuthInsecurePermissions, CodeAuthHelperFailed, CodeModelAuth}},
+		{ExitThrottled, []Code{CodeRateLimited, CodeDocLocked, CodeServerBusy, CodeLinksLocked}},
+		{ExitNotFound, []Code{CodeDocNotFound, CodeRouteNotFound, CodeVersionNotFound, CodeSelectorNoMatch, CodeNotPublished, CodeRefUnresolved, CodeMappingNoMatch, CodeProposalNotFound}},
+		{ExitValidation, []Code{CodeValidationFailed, CodeQueryPathInvalid, CodeInvalidArgs, CodeInvalidWhereSyntax, CodeInvalidSortField, CodeUnknownField, CodeInvalidOption, CodeInvalidID, CodeBadRequestBody, CodeWhereRequired, CodeFileMissing, CodeNotUploadCollection, CodeUnsupportedOperator, CodeBulkLimitExceeded, CodeRequestTooLarge, CodeFormatUnsupported, CodeInvalidPathExpr, CodeSelectorAmbiguous, CodeFieldAmbiguous, CodeNoInput, CodeNoEdits, CodeNotRichText, CodeRichTextRendered, CodeBackupTargetMismatch, CodeSlugAmbiguous, CodeMatchAmbiguous, CodeRefAmbiguous, CodeRefCycle, CodeManifestInvalid, CodeMappingInvalid, CodeProposalState, CodeLinksInputInvalid}},
+		{ExitNetwork, []Code{CodeNetworkUnreachable, CodeDNSFailure, CodeTLSError, CodeTimeout, CodeServerError, CodeServerUnavailable, CodeNonJSONResponse, CodeModelUnavailable}},
 		{ExitPartial, []Code{CodePartialFailure}},
 		{ExitAccessDenied, []Code{CodeAccessDenied, CodeAdminAccessDenied, CodePreviewDenied}},
 		{ExitConfig, []Code{CodeConfigMissing, CodeConfigSecretInPlaintext, CodeProfileUnknown, CodeBaseURLInvalid, CodeEndpointNotPayload, CodeAuthCollectionUnknown, CodePreviewSecretMissing}},
-		{ExitCapability, []Code{CodeCollectionUnknown, CodeGlobalUnknown, CodeFeatureUnavailable, CodeOperationUnsupported, CodeDiscoveryFailed, CodeGraphQLDisabled, CodeSchemaStale, CodeBlockTypeUnknown, CodePreviewFailed}},
+		{ExitCapability, []Code{CodeCollectionUnknown, CodeGlobalUnknown, CodeFeatureUnavailable, CodeOperationUnsupported, CodeDiscoveryFailed, CodeGraphQLDisabled, CodeSchemaStale, CodeBlockTypeUnknown, CodePreviewFailed, CodeModelUnsupported}},
 		{ExitConfirmationRequired, []Code{CodeConfirmationRequired}},
 	}
 	seen := 0

@@ -44,8 +44,29 @@ improving an `error.message` or `hint` are **not** breaking. Never branch on
   compared the way a German reader reads them (case, umlauts, hyphens, compounds,
   inflection, word order), as whole words only. Local files only, no profile needed. Two
   new error codes: `mapping_invalid` (exit 5) and `mapping_no_match` (exit 4). The logic is
-  the new public module `github.com/KLIXPERT-io/interlink`; linking itself comes in later
-  releases.
+  the new public module `github.com/KLIXPERT-io/interlink`.
+- **`pay links`: the engine itself.** A workspace (`pay links init`: `links.toml` and a
+  private `state/` folder, one run at a time) holds what the engine knows. `index sync`
+  reads the editorial rich text of the configured collections, only what changed since the
+  last sync, and `graph report` shows the inbound links per target, orphans and anchor
+  variety. `basics run` is one cycle: it finds the mapping's phrases in the text, applies
+  the fixed rules (no self links, no second link to a target, never inside a link, a
+  heading or a protected phrase, never on a page with unpublished changes, never what a
+  person rejected), checks the targets live, lets optional models judge the meaning, applies
+  the link budgets and records ranked proposals. `proposals list|show|approve|reject|export`
+  is the review (Markdown, HTML and JSON sheets; `--format gold` for the test set). `apply`
+  writes approved links as drafts through the normal write path (backup, audit, publication
+  check), changing nothing but the linked paragraphs; `publish` and `revert` are separate
+  steps, and `verify` checks the engine's links and the targets on the site. `optimize
+  --target` runs a campaign for one page and can draft one added sentence where no anchor
+  exists. `basics run --auto` approves the accept band and publishes only when the project
+  sets `publish = "auto"`. Models: any OpenAI-compatible server (llama.cpp, Ollama, vLLM,
+  TEI) for embeddings, reranking, yes/no decisions and drafting, the AI Gateway Decisions
+  API, and the Anthropic API; `models check` tests them and `eval --calibrate --write`
+  measures them on a labelled test set and stores the thresholds. Seven new error codes:
+  `links_locked` (3), `proposal_not_found` (4), `proposal_state` (5), `links_input_invalid`
+  (5), `model_unavailable` (6), `model_auth` (2), `model_unsupported` (10). The Anthropic
+  SDK of the hosted drafter adds 17 indirect dependencies and bumps none.
 
 ### Removed
 

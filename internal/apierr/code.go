@@ -38,6 +38,9 @@ const (
 	CodeAuthUnverifiedEmail     Code = "auth_unverified_email"
 	CodeAuthInsecurePermissions Code = "auth_insecure_permissions"
 	CodeAuthHelperFailed        Code = "auth_helper_failed"
+	// CodeModelAuth is a model backend that refused its key, or a hosted
+	// backend whose key is not set.
+	CodeModelAuth Code = "model_auth"
 )
 
 // Exit 3 — throttled / temporarily unavailable. Auto-retried.
@@ -45,6 +48,10 @@ const (
 	CodeRateLimited Code = "rate_limited"
 	CodeDocLocked   Code = "doc_locked"
 	CodeServerBusy  Code = "server_busy"
+	// CodeLinksLocked is a `pay links` run that found another run holding
+	// the workspace lock: one run per project at a time, so two cycles never
+	// write the same pages at once.
+	CodeLinksLocked Code = "links_locked"
 )
 
 // Exit 4 — not found.
@@ -69,6 +76,9 @@ const (
 	// CodeMappingNoMatch is `pay links mapping show` finding no target in the
 	// keyword mapping for a URL, path or keyword.
 	CodeMappingNoMatch Code = "mapping_no_match"
+	// CodeProposalNotFound is a `pay links` proposal id the workspace's
+	// proposals do not contain.
+	CodeProposalNotFound Code = "proposal_not_found"
 )
 
 // Exit 5 — validation / bad input.
@@ -141,6 +151,13 @@ const (
 	// file that is not CSV, or a snapshot that was edited by hand.
 	// error.failures names every error by its spreadsheet row.
 	CodeMappingInvalid Code = "mapping_invalid"
+	// CodeProposalState is a status change a link proposal's life cycle does
+	// not allow: approving a reverted proposal, publishing one never drafted.
+	CodeProposalState Code = "proposal_state"
+	// CodeLinksInputInvalid is an input file of a links workspace (the
+	// exclusions, the protected phrases, Search Console numbers, the test
+	// set) that has errors; error.failures lists them by row.
+	CodeLinksInputInvalid Code = "links_input_invalid"
 )
 
 // Exit 6 — network / server.
@@ -152,6 +169,9 @@ const (
 	CodeServerError        Code = "server_error"
 	CodeServerUnavailable  Code = "server_unavailable"
 	CodeNonJSONResponse    Code = "non_json_response"
+	// CodeModelUnavailable is a model server (embeddings, reranker, decider,
+	// drafter) that could not be reached, timed out or answered 5xx.
+	CodeModelUnavailable Code = "model_unavailable"
 )
 
 // Exit 7 — partial failure. NEVER auto-retried: some documents committed.
@@ -191,6 +211,10 @@ const (
 	CodeDiscoveryFailed      Code = "discovery_failed"
 	CodeGraphQLDisabled      Code = "graphql_disabled"
 	CodeSchemaStale          Code = "schema_stale"
+	// CodeModelUnsupported is a model backend that does not offer what the
+	// engine asks (no rerank endpoint, unknown model), or one switched off:
+	// a hosted backend on a project with hosted = false.
+	CodeModelUnsupported Code = "model_unsupported"
 	// CodeBlockTypeUnknown is a blockType this project's field does not accept.
 	// It is exit 10 rather than 5 because the answer is a property of the
 	// project, not of the command line: Payload silently drops a row whose
