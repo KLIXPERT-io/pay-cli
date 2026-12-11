@@ -399,6 +399,13 @@ var defaultHints = map[Code]string{
 	CodeManifestInvalid:      "The manifest cannot be planned. error.failures names every item (file#index) and what is wrong with it; `pay sync --help` documents the item format.",
 	CodeMappingInvalid:       "The keyword mapping cannot be used. error.failures names every error by its spreadsheet row (the header is row 1) with the fix; correct the sheet, export it again and rerun `pay links mapping validate`.",
 	CodeMappingNoMatch:       "No target of the mapping matches. Check the spelling, or look the page up by its URL or its path (/sardinien-urlaub/); `pay links mapping show --help` explains how keywords match.",
+	CodeLinksLocked:          "Another `pay links` run holds the workspace lock (state/lock). Wait for it; if no run is active, it crashed: delete the lock file the message names and rerun.",
+	CodeProposalNotFound:     "No proposal with that id in this workspace. `pay links proposals list` shows the ids; check --dir points at the right workspace.",
+	CodeLinksInputInvalid:    "An input file of the links workspace has errors; error.failures lists them by spreadsheet row (the header is row 1). Fix the sheet, export it again and rerun.",
+	CodeProposalState:        "A proposal moves proposed → approved → drafted → published → verified (or rejected, stale, reverted). `pay links proposals show <id>` shows where it is and its history.",
+	CodeModelUnavailable:     "The model server could not be reached or failed. Check that it runs and that [models] server in links.toml points at it: `pay links models check`.",
+	CodeModelAuth:            "The model backend refused its key, or the key is not set: AI_GATEWAY_API_KEY for jev, ANTHROPIC_API_KEY for anthropic, the variable [models] key_env names for the local server.",
+	CodeModelUnsupported:     "The model backend does not offer this: the server has no such endpoint or model, or hosted backends are switched off (hosted = false). `pay links models check` lists what answers.",
 
 	CodeNetworkUnreachable: "The host could not be reached. Check base_url in `pay config explain` and that the server is running.",
 	CodeDNSFailure:         "The hostname did not resolve. Check base_url in `pay config explain`.",

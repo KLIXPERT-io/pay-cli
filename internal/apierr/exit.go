@@ -39,6 +39,7 @@ var exitByCode = map[Code]int{
 	// 2 — auth
 	CodeAuthMissing:             ExitAuth,
 	CodeAuthInvalid:             ExitAuth,
+	CodeModelAuth:               ExitAuth,
 	CodeAuthRequired:            ExitAuth,
 	CodeAuthLocked:              ExitAuth,
 	CodeAuthUnverifiedEmail:     ExitAuth,
@@ -49,15 +50,17 @@ var exitByCode = map[Code]int{
 	CodeRateLimited: ExitThrottled,
 	CodeDocLocked:   ExitThrottled,
 	CodeServerBusy:  ExitThrottled,
+	CodeLinksLocked: ExitThrottled,
 
 	// 4 — not found
-	CodeDocNotFound:     ExitNotFound,
-	CodeRouteNotFound:   ExitNotFound,
-	CodeVersionNotFound: ExitNotFound,
-	CodeSelectorNoMatch: ExitNotFound,
-	CodeNotPublished:    ExitNotFound,
-	CodeRefUnresolved:   ExitNotFound,
-	CodeMappingNoMatch:  ExitNotFound,
+	CodeDocNotFound:      ExitNotFound,
+	CodeRouteNotFound:    ExitNotFound,
+	CodeVersionNotFound:  ExitNotFound,
+	CodeSelectorNoMatch:  ExitNotFound,
+	CodeNotPublished:     ExitNotFound,
+	CodeRefUnresolved:    ExitNotFound,
+	CodeMappingNoMatch:   ExitNotFound,
+	CodeProposalNotFound: ExitNotFound,
 
 	// 5 — validation / bad input
 	CodeValidationFailed:    ExitValidation,
@@ -91,9 +94,12 @@ var exitByCode = map[Code]int{
 	CodeRefCycle:             ExitValidation,
 	CodeManifestInvalid:      ExitValidation,
 	CodeMappingInvalid:       ExitValidation,
+	CodeProposalState:        ExitValidation,
+	CodeLinksInputInvalid:    ExitValidation,
 
 	// 6 — network / server
 	CodeNetworkUnreachable: ExitNetwork,
+	CodeModelUnavailable:   ExitNetwork,
 	CodeDNSFailure:         ExitNetwork,
 	CodeTLSError:           ExitNetwork,
 	CodeTimeout:            ExitNetwork,
@@ -122,6 +128,7 @@ var exitByCode = map[Code]int{
 	CodeCollectionUnknown:    ExitCapability,
 	CodeGlobalUnknown:        ExitCapability,
 	CodeFeatureUnavailable:   ExitCapability,
+	CodeModelUnsupported:     ExitCapability,
 	CodeOperationUnsupported: ExitCapability,
 	CodeDiscoveryFailed:      ExitCapability,
 	CodeGraphQLDisabled:      ExitCapability,
@@ -141,6 +148,8 @@ var retriable = map[Code]bool{
 	CodeRateLimited:        true,
 	CodeDocLocked:          true,
 	CodeServerBusy:         true,
+	CodeLinksLocked:        true,
+	CodeModelUnavailable:   true,
 	CodeNetworkUnreachable: true,
 	CodeDNSFailure:         true,
 	CodeTimeout:            true,

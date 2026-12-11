@@ -99,27 +99,27 @@
         "meaning": "internal — a PayCLI bug, a corrupt cache or an unwritable audit log"
       },
       {
-        "codes_total": 7,
+        "codes_total": 8,
         "exit": 2,
         "meaning": "auth — missing, invalid, locked or unverifiable credential"
       },
       {
-        "codes_total": 3,
+        "codes_total": 4,
         "exit": 3,
         "meaning": "throttled — rate limited, document locked or server busy (retriable)"
       },
       {
-        "codes_total": 7,
+        "codes_total": 8,
         "exit": 4,
         "meaning": "not found — document, route or version does not exist"
       },
       {
-        "codes_total": 30,
+        "codes_total": 32,
         "exit": 5,
         "meaning": "validation / bad input — the request was never worth sending"
       },
       {
-        "codes_total": 7,
+        "codes_total": 8,
         "exit": 6,
         "meaning": "network — DNS, TLS, timeout or a 5xx from the server"
       },
@@ -139,7 +139,7 @@
         "meaning": "configuration — no base_url, unknown profile, secret in plaintext"
       },
       {
-        "codes_total": 9,
+        "codes_total": 10,
         "exit": 10,
         "meaning": "capability — this project does not support the operation"
       },
@@ -176,7 +176,7 @@
     "duration_ms": 0,
     "http_requests": 0,
     "retries": 0,
-    "bytes": 2862,
+    "bytes": 2863,
     "cache": {
       "discovery": "hit",
       "age_s": 0,

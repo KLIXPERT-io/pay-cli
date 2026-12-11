@@ -34,7 +34,7 @@ SYNOPSIS
     get            Fetch one document by id or slug (GET /api/{collection}/{id})
     globals        Read and write Payload globals
     lexical        Convert rich text between Lexical JSON and Markdown (local, no network)
-    links          Internal links: check, version and look up the keyword mapping (local, no network)
+    links          Internal links: propose, review, write and maintain links from the keyword mapping
     outline        Print a document's block structure: every row, its --field, selector and summary
     plan           Show what `pay sync` would do with a set of manifest files (read-only)
     publish        Set _status=published on one or more documents, or every match
