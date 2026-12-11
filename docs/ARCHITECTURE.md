@@ -391,7 +391,9 @@ pay-cli/
 Direct (8):
 
 ```
-github.com/KLIXPERT-io/interlink v0.2.0   the internal-link engine's logic, §9.18 (MIT, +19 indirects)
+github.com/KLIXPERT-io/interlink v0.1.1-0.20261211220412-b95c0e73e5d8
+                                          the internal-link engine's logic, §9.18 (MIT, +19 indirects);
+                                          interlink's main after P1–P6, untagged until v0.2.0
 github.com/spf13/cobra          v1.10.2   command tree, completions
 github.com/spf13/pflag          v1.0.10   declared direct: help generation introspects FlagSets
 github.com/BurntSushi/toml      v1.6.0    config
