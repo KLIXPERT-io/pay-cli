@@ -391,7 +391,9 @@ func checkOffset(text string, at int, what string) error {
 	if at < 0 || at > len(text) {
 		return editErr(EditBadOffset, "%s %d is outside the text (0–%d bytes)", what, at, len(text))
 	}
-	if at < len(text) && !utf8.RuneStart(text[at]) {
+	// The end of the text (at == len) is a valid offset; anywhere else the
+	// byte at the offset must start a character.
+	if rest := text[at:]; rest != "" && !utf8.RuneStart(rest[0]) {
 		return editErr(EditBadOffset, "%s %d splits a UTF-8 character", what, at)
 	}
 	return nil
