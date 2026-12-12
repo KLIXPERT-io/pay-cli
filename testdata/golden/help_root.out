@@ -40,7 +40,7 @@ SYNOPSIS
     publish        Set _status=published on one or more documents, or every match
     raw            Call any Payload endpoint PayCLI does not model
     restore        Un-trash a soft-deleted document
-    skills         Install the PayCLI agent skill
+    skills         Install the PayCLI agent skills
     sync           Make the server match a set of manifest files: create, update or leave each item
     unpublish      Set _status=draft on one or more documents, or every match
     update         Update one document by id, or every document matching --where (PATCH)

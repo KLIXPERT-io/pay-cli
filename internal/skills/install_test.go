@@ -113,8 +113,13 @@ func TestInstallOnlyTouchesExistingAgents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Install() = %v", err)
 	}
-	if len(res.Targets) != 1 || res.Targets[0].Agent != "claude" {
-		t.Fatalf("targets = %+v, want only claude", res.Targets)
+	if len(res.Targets) != len(SkillNames()) {
+		t.Fatalf("targets = %+v, want every skill for claude only", res.Targets)
+	}
+	for _, tr := range res.Targets {
+		if tr.Agent != "claude" {
+			t.Fatalf("targets = %+v, want only claude", res.Targets)
+		}
 	}
 	if len(res.Skipped) != len(Agents)-1 {
 		t.Fatalf("skipped %d agents, want %d", len(res.Skipped), len(Agents)-1)
@@ -266,7 +271,7 @@ func TestInstallDryRunTouchesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.DryRun || len(res.Targets) != 1 {
+	if !res.DryRun || len(res.Targets) != len(SkillNames()) {
 		t.Fatalf("result = %+v", res)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".claude")); err == nil {
@@ -286,8 +291,8 @@ func TestInstallWithProjectContextAndExtraDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Targets) != 2 {
-		t.Fatalf("targets = %+v, want claude + the extra dir", res.Targets)
+	if len(res.Targets) != 2*len(SkillNames()) {
+		t.Fatalf("targets = %+v, want every skill for claude + the extra dir", res.Targets)
 	}
 	for _, dir := range []string{
 		filepath.Join(root, ".claude", "skills", "pay"),
@@ -328,12 +333,14 @@ func TestInstallAllAgentsCreatesDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Targets) != len(Agents) {
-		t.Fatalf("targets = %d, want %d", len(res.Targets), len(Agents))
+	if len(res.Targets) != len(Agents)*len(SkillNames()) {
+		t.Fatalf("targets = %d, want %d", len(res.Targets), len(Agents)*len(SkillNames()))
 	}
 	for _, a := range Agents {
-		if _, err := os.Stat(filepath.Join(a.Dir(root), SkillFile)); err != nil {
-			t.Errorf("%s: %v", a.Name, err)
+		for _, skill := range SkillNames() {
+			if _, err := os.Stat(filepath.Join(a.DirOf(root, skill), SkillFile)); err != nil {
+				t.Errorf("%s/%s: %v", a.Name, skill, err)
+			}
 		}
 	}
 }
@@ -363,7 +370,7 @@ func TestUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Skipped) != 1 || res.Skipped[0].Status != StatusMissing {
+	if len(res.Skipped) != len(SkillNames()) || res.Skipped[0].Status != StatusMissing {
 		t.Fatalf("second uninstall = %+v", res)
 	}
 }
@@ -407,8 +414,8 @@ func TestStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Targets) != 1 {
-		t.Fatalf("targets = %+v, want only the installed one", rep.Targets)
+	if len(rep.Targets) != len(SkillNames()) {
+		t.Fatalf("targets = %+v, want only the installed agent, once per skill", rep.Targets)
 	}
 	ts := rep.Targets[0]
 	if !ts.Installed || !ts.Stale {

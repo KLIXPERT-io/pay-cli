@@ -278,18 +278,25 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Rule 13 — §14 / §1 conflict 18: the agent skill lives at the repository root
-# and exists exactly once.
+# Rule 13 — §14 / §1 conflict 18: the agent skills (pay, pay-links) live at the
+# repository root and each exists exactly once.
 #
 # The root location is what makes
 #   npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay
 # resolve, and the single copy is what the old embedded-only decision was
-# protecting: two trees drift, and the skill's whole value is that it describes
-# the binary accurately. skills/embed.go owns the one //go:embed of that tree —
+# protecting: two trees drift, and a skill's whole value is that it describes
+# the binary accurately. skills/embed.go owns the one //go:embed of those trees —
 # a second one anywhere means a second copy.
 # ---------------------------------------------------------------------------
-rule "the agent skill lives at skills/pay/ and there is exactly one copy of it (§14)"
-[ -f skills/pay/SKILL.md ] || fail "skills/pay/SKILL.md is missing: the skill must live at the repository root"
+rule "the agent skills live at skills/<name>/ and there is exactly one copy of each (§14)"
+# The skills that ship: one directory each, listed in skills.Dirs and on the
+# //go:embed line of skills/embed.go. A SKILL.md anywhere else is a copy.
+skill_dirs=(pay pay-links)
+for d in "${skill_dirs[@]}"; do
+  [ -f "skills/$d/SKILL.md" ] || fail "skills/$d/SKILL.md is missing: each skill must live at the repository root"
+  grep -Eq "^//go:embed (.* )?all:$d( |\$)" skills/embed.go 2>/dev/null ||
+    fail "skills/embed.go does not embed all:$d, so \`pay skills install\` would not ship it"
+done
 [ -f skills/embed.go ] || fail "skills/embed.go is missing: the root skills/ directory must own the //go:embed"
 # Hidden directories are pruned, and that is not cosmetic: `pay skills install`
 # run inside this checkout writes .claude/skills/pay/SKILL.md, which is an
@@ -301,12 +308,14 @@ mapfile -t skill_files < <(find . -mindepth 1 \
   \( -type d \( -name '.*' -o -name 'node_modules' -o -name 'dist' -o -name 'vendor' \) -prune \) -o \
   -type f -name 'SKILL.md' -print \
   | LC_ALL=C sort)
-if [ "${#skill_files[@]}" -ne 1 ] || [ "${skill_files[0]}" != "./skills/pay/SKILL.md" ]; then
-  for f in "${skill_files[@]}"; do
-    [ "$f" = "./skills/pay/SKILL.md" ] && continue
-    fail "a second copy of the skill: $f — the only copy may be ./skills/pay/SKILL.md"
+for f in "${skill_files[@]}"; do
+  known=0
+  for d in "${skill_dirs[@]}"; do
+    [ "$f" = "./skills/$d/SKILL.md" ] && known=1
   done
-fi
+  [ "$known" -eq 1 ] && continue
+  fail "a second copy of a skill, or an unlisted skill: $f — the only copies may be ./skills/{$(IFS=,; echo "${skill_dirs[*]}")}/SKILL.md"
+done
 mapfile -t skill_embeds < <(grep -rln '^//go:embed .*\bpay\b' --include='*.go' . 2>/dev/null \
   | grep -v '^\./\.git/' | LC_ALL=C sort)
 for f in "${skill_embeds[@]:-}"; do

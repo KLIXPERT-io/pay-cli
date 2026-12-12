@@ -83,8 +83,11 @@ func (a Agent) HomeDir(root string) string { return filepath.Join(root, filepath
 // SkillsDir is where all of this agent's skills live.
 func (a Agent) SkillsDir(root string) string { return filepath.Join(a.HomeDir(root), a.Skills) }
 
-// Dir is this skill's directory for the agent: <root>/<home>/skills/pay.
-func (a Agent) Dir(root string) string { return filepath.Join(a.SkillsDir(root), Name) }
+// Dir is the main skill's directory for the agent: <root>/<home>/skills/pay.
+func (a Agent) Dir(root string) string { return a.DirOf(root, Name) }
+
+// DirOf is one skill's directory for the agent: <root>/<home>/skills/<skill>.
+func (a Agent) DirOf(root, skill string) string { return filepath.Join(a.SkillsDir(root), skill) }
 
 // ProjectMarkers identify a project root when walking upward from the working
 // directory (§14).
@@ -148,9 +151,11 @@ type FileResult struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// TargetResult is what happened at one install location.
+// TargetResult is what happened at one install location: one skill in one
+// agent's skills directory.
 type TargetResult struct {
 	Agent  string       `json:"agent"`
+	Skill  string       `json:"skill,omitempty"`
 	Dir    string       `json:"dir"`
 	Status string       `json:"status"`
 	Reason string       `json:"reason,omitempty"`
@@ -186,8 +191,11 @@ type Options struct {
 	// directories.
 	AllAgents bool
 	// ExtraDirs are --dir PATH and skills.extra_dirs. Each is an agent's
-	// skills directory; the skill lands in <dir>/pay.
+	// skills directory; each skill lands in <dir>/<skill>.
 	ExtraDirs []string
+	// Skills selects skills by name (--skill). Empty means every embedded
+	// skill.
+	Skills []string
 	// Force overwrites files the user edited.
 	Force bool
 	// DryRun computes the plan without touching the filesystem.
@@ -245,18 +253,30 @@ func (o Options) resolveScope() (Scope, string, error) {
 	}
 }
 
-// target is one resolved install location.
+// target is one resolved install location: one skill for one agent.
 type target struct {
 	agent  string
+	skill  string
 	dir    string
 	create bool // create the agent's home directory even when it is absent
 }
 
-// targets resolves the install locations, and returns the agents that were
-// deliberately skipped with the reason (§14: skipped agents are reported).
+// targets resolves the install locations, one per selected agent and skill,
+// and returns the agents that were deliberately skipped with the reason (§14:
+// skipped agents are reported).
 func (o Options) targets(root string) ([]target, []TargetResult, error) {
+	names, err := CheckSkills(o.Skills)
+	if err != nil {
+		return nil, nil, err
+	}
 	var out []target
 	var skipped []TargetResult
+	// add expands one agent's skills directory into a target per skill.
+	add := func(agent, skillsDir string, create bool) {
+		for _, n := range names {
+			out = append(out, target{agent: agent, skill: n, dir: filepath.Join(skillsDir, n), create: create})
+		}
+	}
 
 	switch {
 	case len(o.Agents) > 0:
@@ -267,7 +287,7 @@ func (o Options) targets(root string) ([]target, []TargetResult, error) {
 			}
 			if strings.EqualFold(name, "all") {
 				for _, a := range Agents {
-					out = append(out, target{agent: a.Name, dir: a.Dir(root), create: true})
+					add(a.Name, a.SkillsDir(root), true)
 				}
 				continue
 			}
@@ -279,24 +299,24 @@ func (o Options) targets(root string) ([]target, []TargetResult, error) {
 			}
 			// An explicitly named agent is installed into whether or not its
 			// directory exists: the user asked for it.
-			out = append(out, target{agent: a.Name, dir: a.Dir(root), create: true})
+			add(a.Name, a.SkillsDir(root), true)
 		}
 	case o.AllAgents:
 		for _, a := range Agents {
-			out = append(out, target{agent: a.Name, dir: a.Dir(root), create: true})
+			add(a.Name, a.SkillsDir(root), true)
 		}
 	default:
 		for _, a := range Agents {
 			if _, err := os.Stat(a.HomeDir(root)); err != nil {
 				skipped = append(skipped, TargetResult{
 					Agent:  a.Name,
-					Dir:    a.Dir(root),
+					Dir:    a.SkillsDir(root),
 					Status: StatusSkipped,
 					Reason: a.HomeDir(root) + " does not exist; PayCLI never creates a directory for an agent that is not used here",
 				})
 				continue
 			}
-			out = append(out, target{agent: a.Name, dir: a.Dir(root)})
+			add(a.Name, a.SkillsDir(root), false)
 		}
 	}
 
@@ -309,7 +329,7 @@ func (o Options) targets(root string) ([]target, []TargetResult, error) {
 		if err != nil {
 			return nil, nil, apierr.Wrap(err, apierr.CodeInvalidArgs, "--dir %q: %v", dir, err)
 		}
-		out = append(out, target{agent: "dir:" + abs, dir: filepath.Join(abs, Name), create: true})
+		add("dir:"+abs, abs, true)
 	}
 
 	if len(out) == 0 && len(skipped) == 0 {
@@ -319,11 +339,12 @@ func (o Options) targets(root string) ([]target, []TargetResult, error) {
 	return out, skipped, nil
 }
 
-// payload is the full file set to install: the embedded documents plus, when
-// requested, the generated PROJECT.md.
-func (o Options) payload() []File {
-	files := Files()
-	if len(o.Project) > 0 {
+// payload is the full file set to install for one skill: its embedded
+// documents plus, for the main skill and when requested, the generated
+// PROJECT.md.
+func (o Options) payload(skill string) []File {
+	files := FilesOf(skill)
+	if skill == Name && len(o.Project) > 0 {
 		files = append(files, File{Path: ProjectFile, Data: o.Project, SHA256: Sum(o.Project)})
 		sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	}
@@ -351,9 +372,8 @@ func Install(opts Options) (*Result, error) {
 		})
 	}
 
-	files := opts.payload()
 	for _, t := range targets {
-		tr, warns, err := opts.installTo(t, scope, files)
+		tr, warns, err := opts.installTo(t, scope, opts.payload(t.skill))
 		if err != nil {
 			return nil, err
 		}
@@ -381,7 +401,7 @@ func Install(opts Options) (*Result, error) {
 
 // installTo writes the file set into one target directory.
 func (o Options) installTo(t target, scope Scope, files []File) (TargetResult, []output.Warning, error) {
-	tr := TargetResult{Agent: t.agent, Dir: t.dir, Status: StatusWritten}
+	tr := TargetResult{Agent: t.agent, Skill: t.skill, Dir: t.dir, Status: StatusWritten}
 	var warns []output.Warning
 
 	manifest, err := LoadManifest(t.dir)
@@ -396,14 +416,19 @@ func (o Options) installTo(t target, scope Scope, files []File) (TargetResult, [
 	}
 
 	next := &Manifest{
-		CLIVersion:        o.CLIVersion,
-		InstalledAt:       o.Now.UTC().Format(time.RFC3339),
-		Scope:             string(scope),
-		Agents:            []string{t.agent},
-		Profile:           o.Profile,
-		BaseURL:           o.BaseURL,
-		DiscoveryRevision: o.DiscoveryRevision,
-		Files:             map[string]string{},
+		CLIVersion:  o.CLIVersion,
+		InstalledAt: o.Now.UTC().Format(time.RFC3339),
+		Scope:       string(scope),
+		Agents:      []string{t.agent},
+		Profile:     o.Profile,
+		BaseURL:     o.BaseURL,
+		Files:       map[string]string{},
+	}
+	// Only the main skill carries PROJECT.md, so only its manifest records
+	// the discovery it was generated from; another skill can never go stale
+	// against the project.
+	if t.skill == Name {
+		next.DiscoveryRevision = o.DiscoveryRevision
 	}
 
 	wroteAny, skippedAny := false, false
@@ -540,7 +565,7 @@ func Uninstall(opts Options) (*Result, error) {
 
 	res := &Result{Scope: scope, Root: root, DryRun: opts.DryRun}
 	for _, t := range targets {
-		tr := TargetResult{Agent: t.agent, Dir: t.dir, Status: StatusRemoved}
+		tr := TargetResult{Agent: t.agent, Skill: t.skill, Dir: t.dir, Status: StatusRemoved}
 		manifest, err := LoadManifest(t.dir)
 		if err != nil {
 			return nil, err
@@ -567,7 +592,7 @@ func Uninstall(opts Options) (*Result, error) {
 		}
 
 		removedAny := false
-		for rel, sum := range manifestFiles(manifest) {
+		for rel, sum := range manifestFiles(manifest, t.skill) {
 			dest := filepath.Join(t.dir, filepath.FromSlash(rel))
 			have, readErr := os.ReadFile(dest)
 			if readErr != nil {
@@ -608,16 +633,18 @@ func Uninstall(opts Options) (*Result, error) {
 	return res, nil
 }
 
-func manifestFiles(m *Manifest) map[string]string {
+func manifestFiles(m *Manifest, skill string) map[string]string {
 	if m != nil && len(m.Files) > 0 {
 		return m.Files
 	}
 	// No manifest (--force) or an empty one: fall back to the embedded set.
 	out := map[string]string{}
-	for _, f := range Files() {
+	for _, f := range FilesOf(skill) {
 		out[f.Path] = f.SHA256
 	}
-	out[ProjectFile] = ""
+	if skill == Name {
+		out[ProjectFile] = ""
+	}
 	return out
 }
 
@@ -645,9 +672,10 @@ type FileStatus struct {
 	State string `json:"state"`
 }
 
-// TargetStatus reports one install location.
+// TargetStatus reports one install location: one skill for one agent.
 type TargetStatus struct {
 	Agent             string       `json:"agent"`
+	Skill             string       `json:"skill,omitempty"`
 	Dir               string       `json:"dir"`
 	Installed         bool         `json:"installed"`
 	CLIVersion        string       `json:"cli_version,omitempty"`
@@ -688,13 +716,17 @@ func Status(opts Options) (*StatusReport, error) {
 	}
 
 	rep := &StatusReport{Scope: scope, Root: root}
-	embedded := map[string]string{}
-	for _, f := range Files() {
-		embedded[f.Path] = f.SHA256
+	embeddedOf := map[string]map[string]string{}
+	for _, n := range SkillNames() {
+		embeddedOf[n] = map[string]string{}
+		for _, f := range FilesOf(n) {
+			embeddedOf[n][f.Path] = f.SHA256
+		}
 	}
 
 	for _, t := range targets {
-		ts := TargetStatus{Agent: t.agent, Dir: t.dir}
+		embedded := embeddedOf[t.skill]
+		ts := TargetStatus{Agent: t.agent, Skill: t.skill, Dir: t.dir}
 		manifest, err := LoadManifest(t.dir)
 		if err != nil {
 			return nil, err
@@ -710,7 +742,7 @@ func Status(opts Options) (*StatusReport, error) {
 			ts.BaseURL = redact.URL(manifest.BaseURL)
 			ts.DiscoveryRevision = manifest.DiscoveryRevision
 			ts.Stale = opts.CLIVersion != "" && manifest.CLIVersion != opts.CLIVersion
-			ts.ProjectDocStale = opts.DiscoveryRevision != "" &&
+			ts.ProjectDocStale = t.skill == Name && opts.DiscoveryRevision != "" &&
 				manifest.DiscoveryRevision != "" &&
 				manifest.DiscoveryRevision < opts.DiscoveryRevision
 		}

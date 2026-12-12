@@ -493,6 +493,11 @@ binary by its absolute path (the hint prints the exact `ln -sf` fix). More recip
 
 ## 12. Internal links: `pay links`
 
+**For any real internal-linking work, load the `pay-links` skill** (installed next to this
+one by `pay skills install`; `pay skills print pay-links` without installing). It has the
+whole flow, the input formats, `links.toml`, the proposal statuses and every error code.
+This section is the summary.
+
 `pay links` is the internal-link engine. It links phrases that already exist in the
 editorial text to the page the **keyword mapping** assigns them to: a CSV exported from a
 spreadsheet that gives each target page its main keyword, keywords, link variants and

@@ -19,22 +19,29 @@ func init() { Register(newSkillsCmd) }
 
 // newSkillsCmd builds `pay skills` (§14).
 //
-// The skill is the piece of PayCLI that an agent reads before it runs anything,
-// so the canonical copy lives only inside the binary (//go:embed). There is no
-// top-level skills/ directory to drift out of sync with the binary that
-// documents it, and `pay skills print` makes one unnecessary.
+// The skills are the piece of PayCLI that an agent reads before it runs
+// anything. Their one canonical copy is the repository's skills/<name>/
+// directory, which is also what the binary embeds (//go:embed in
+// skills/embed.go), so the installed files cannot drift from the binary that
+// documents them.
 func newSkillsCmd(rt *Runtime) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "skills",
 		GroupID: GroupAdmin,
-		Short:   "Install the PayCLI agent skill",
-		Long: `Install the PayCLI agent skill into a coding agent's skill directory.
+		Short:   "Install the PayCLI agent skills",
+		Long: `Install the PayCLI agent skills into a coding agent's skill directory.
 
-The skill teaches an agent the envelope, the exit-code table, the query DSL and
-the handful of Payload behaviours that produce confidently wrong answers when
-guessed (draft reads, whole-document validation, locale fallback). It is copied,
-never symlinked, and every installed file is hashed into a .pay-skill.json
-manifest so a reinstall can tell "you edited this" from "this is out of date".
+Two skills ship inside the binary, each in its own directory:
+
+  pay        the envelope, the exit-code table, the query DSL and the handful of
+             Payload behaviours that produce confidently wrong answers when
+             guessed (draft reads, whole-document validation, locale fallback)
+  pay-links  the internal-link engine (pay links): keyword mapping, proposals,
+             review, drafts, publishing, verification
+
+Both are installed unless --skill picks one. They are copied, never symlinked,
+and every installed file is hashed into a .pay-skill.json manifest so a
+reinstall can tell "you edited this" from "this is out of date".
 
 Default scope is the detected project root; --global installs into your home
 directory instead.`,
@@ -54,6 +61,7 @@ directory instead.`,
 		Examples: []Example{
 			{Why: "install into every agent detected in this project", Cmd: "pay skills install"},
 			{Why: "install for this user instead of one project", Cmd: "pay skills install --global"},
+			{Why: "only the internal-link skill", Cmd: "pay skills install --skill pay-links"},
 			{Why: "where is it installed, and has it drifted?", Cmd: "pay skills status"},
 			{Why: "refresh after upgrading the binary", Cmd: "pay skills update"},
 			{Why: "read a file without installing anything", Cmd: "pay skills print --output raw"},
@@ -83,14 +91,16 @@ type skillsFlags struct {
 	withProject bool
 	projectOnly bool
 	root        string
+	skills      []string
 }
 
 func (f *skillsFlags) bind(cmd *cobra.Command) {
 	s := cmd.Flags()
 	s.BoolVar(&f.global, "global", false, "install for the current user instead of this project")
 	s.StringVar(&f.scope, "scope", "", "project|user (overrides --global and detection)")
-	s.StringArrayVar(&f.dirs, "dir", nil, "extra agent skills directory; the skill lands in <dir>/pay (repeatable)")
+	s.StringArrayVar(&f.dirs, "dir", nil, "extra agent skills directory; each skill lands in <dir>/<skill> (repeatable)")
 	s.StringSliceVar(&f.agents, "agent", nil, "agents to target: "+strings.Join(skills.AgentNames(), ",")+", or all")
+	s.StringSliceVar(&f.skills, "skill", nil, "skills to act on: "+strings.Join(skills.SkillNames(), ",")+" (default all)")
 	s.StringVar(&f.root, "root", "", "project root to install into (default: detected)")
 }
 
@@ -105,6 +115,11 @@ func (f *skillsFlags) options(rt *Runtime) (skills.Options, error) {
 		CLIVersion:  buildinfo.Version(),
 		Now:         rt.Now(),
 	}
+	names, err := skills.CheckSkills(f.skills)
+	if err != nil {
+		return opts, err
+	}
+	opts.Skills = names
 	if rt.Cfg != nil {
 		opts.DryRun = rt.Cfg.DryRun
 		opts.Profile = rt.Cfg.Profile
@@ -191,10 +206,10 @@ silently, a file identical to the embedded copy is left alone and reported
 		"run discovery and write references/PROJECT.md for this project")
 	SetHelp(cmd, &Help{
 		Synopsis: []string{
-			"pay skills install [--global|--scope project|user] [--agent A,B|all]",
+			"pay skills install [--global|--scope project|user] [--agent A,B|all] [--skill pay|pay-links]",
 			"pay skills install [--dir PATH]… [--root PATH] [--force] [--with-project-context]",
 		},
-		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"scope":"project","root":"…","targets":[{"agent":"claude","path":"…/skills/pay","written":6}]}`},
+		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"scope":"project","root":"…","targets":[{"agent":"claude","skill":"pay","dir":"…/skills/pay","status":"written","files":[…]}]}`},
 		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal, apierr.ExitValidation, apierr.ExitNotFound},
 		Examples: []Example{
 			{Why: "every agent detected in this project", Cmd: "pay skills install"},
@@ -208,7 +223,7 @@ silently, a file identical to the embedded copy is left alone and reported
 			{Wrong: "Re-running install to pick up a new PayCLI version.",
 				Right: "`pay skills update` is the upgrade path; install refuses to overwrite edited files, so a plain re-run can silently do nothing."},
 			{Wrong: "Passing --dir expecting the files at exactly that path.",
-				Right: "The skill lands in <dir>/pay, so each agent's skills directory can hold several skills side by side."},
+				Right: "Each skill lands in <dir>/<skill> (<dir>/pay, <dir>/pay-links), so each agent's skills directory can hold several skills side by side."},
 			{Wrong: "Using --with-project-context offline.",
 				Right: "It runs discovery against the server to write references/PROJECT.md; without a reachable base URL it cannot produce that file."},
 		},
@@ -245,7 +260,7 @@ fresh discovery and leaves the static files alone when they are already current.
 		"only refresh references/PROJECT.md")
 	SetHelp(cmd, &Help{
 		Synopsis: []string{
-			"pay skills update [--global|--scope project|user] [--agent A,B|all]",
+			"pay skills update [--global|--scope project|user] [--agent A,B|all] [--skill pay|pay-links]",
 			"pay skills update [--force] [--project-only] [--with-project-context=false]",
 		},
 		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"scope":"project","targets":[{"agent":"claude","path":"…","updated":6,"skipped":0}]}`},
@@ -498,7 +513,7 @@ place: PayCLI never deletes your work.`,
 	}
 	f.bind(cmd)
 	SetHelp(cmd, &Help{
-		Synopsis:  []string{"pay skills uninstall [--global|--scope project|user] [--agent A,B|all] [--dir PATH]…"},
+		Synopsis:  []string{"pay skills uninstall [--global|--scope project|user] [--agent A,B|all] [--skill pay|pay-links] [--dir PATH]…"},
 		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"scope":"project","root":"…","targets":[{"agent":"claude","dir":"…","removed":6,"kept":0}]}`},
 		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal, apierr.ExitValidation, apierr.ExitNotFound},
 		Examples: []Example{
@@ -563,9 +578,9 @@ generated from an older discovery than the current cache.`,
 	}
 	f.bind(cmd)
 	SetHelp(cmd, &Help{
-		Synopsis: []string{"pay skills status [--global|--scope project|user] [--agent A,B|all] [--dir PATH]…"},
+		Synopsis: []string{"pay skills status [--global|--scope project|user] [--agent A,B|all] [--skill pay|pay-links] [--dir PATH]…"},
 		Output: OutputSpec{Kind: output.KindOpResult,
-			Skeleton: `{"scope":"project","root":"…","cli_version":"…","installed_count":1,"targets":[{"agent":"claude","dir":"…","files":[{"path":"SKILL.md","state":"current|outdated|modified|missing"}]}]}`},
+			Skeleton: `{"scope":"project","root":"…","cli_version":"…","installed_count":2,"targets":[{"agent":"claude","skill":"pay","dir":"…","files":[{"path":"SKILL.md","state":"current|outdated|modified|missing"}]}]}`},
 		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal, apierr.ExitValidation},
 		Examples: []Example{
 			{Why: "every install location and its drift", Cmd: "pay skills status"},
@@ -579,7 +594,7 @@ generated from an older discovery than the current cache.`,
 			{Wrong: "Confusing \"outdated\" with \"modified\".",
 				Right: "outdated = the binary has a newer version of an unedited file (run `pay skills update`); modified = your edit is in the way."},
 			{Wrong: "Expecting installed_count to count FILES.",
-				Right: "It counts install LOCATIONS. The per-file detail is under targets[].files[]."},
+				Right: "It counts install LOCATIONS, one per agent and skill. The per-file detail is under targets[].files[]."},
 		},
 		SeeAlso: []string{"pay skills update", "pay skills install", "pay skills list"},
 	})
@@ -607,13 +622,19 @@ func staleTargets(r *skills.StatusReport) []string {
 }
 
 func newSkillsListCmd(rt *Runtime) *cobra.Command {
+	var skill string
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List the skill files embedded in this binary",
-		Args:    maxArgs(0, "pay skills list"),
+		Args:    maxArgs(0, "pay skills list [--skill pay|pay-links]"),
 		RunE: Handle(rt, "skills list", func(_ context.Context, rt *Runtime, _ []string) (*output.Envelope, error) {
-			files := skills.Files()
+			names, err := skills.CheckSkills([]string{skill})
+			if err != nil {
+				return nil, err
+			}
+			skill := names[0]
+			files := skills.FilesOf(skill)
 			rows := make([]map[string]any, 0, len(files))
 			for _, f := range files {
 				rows = append(rows, map[string]any{
@@ -623,20 +644,23 @@ func newSkillsListCmd(rt *Runtime) *cobra.Command {
 				})
 			}
 			return output.New("skills list", output.KindOpResult, jsonValue(map[string]any{
-				"name":        skills.Name,
+				"name":        skill,
+				"skills":      skills.SkillNames(),
 				"cli_version": buildinfo.Version(),
 				"count":       len(rows),
 				"files":       rows,
 			})), nil
 		}),
 	}
+	cmd.Flags().StringVar(&skill, "skill", skills.Name, "the skill whose files to list: "+strings.Join(skills.SkillNames(), ", "))
 	SetHelp(cmd, &Help{
-		Synopsis:  []string{"pay skills list"},
-		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"name":"pay","cli_version":"…","count":6,"files":[{"name":"SKILL.md","bytes":12345}]}`},
+		Synopsis:  []string{"pay skills list [--skill pay|pay-links]"},
+		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"name":"pay","skills":["pay","pay-links"],"cli_version":"…","count":6,"files":[{"path":"SKILL.md","bytes":12345,"sha256":"…"}]}`},
 		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal},
 		Examples: []Example{
 			{Why: "what this binary would install", Cmd: "pay skills list"},
-			{Why: "just the file names", Cmd: "pay skills list --path .files[].name"},
+			{Why: "the internal-link skill's files", Cmd: "pay skills list --skill pay-links"},
+			{Why: "just the file names", Cmd: "pay skills list --path .files[].path"},
 			{Why: "as a table", Cmd: "pay skills list --output table"},
 			{Why: "then read one of them", Cmd: "pay skills print references/recipes.md --output raw"},
 		},
@@ -654,33 +678,51 @@ func newSkillsListCmd(rt *Runtime) *cobra.Command {
 }
 
 func newSkillsPrintCmd(rt *Runtime) *cobra.Command {
+	var skill string
 	cmd := &cobra.Command{
 		Use:   "print [NAME]",
 		Short: "Print one embedded skill file",
 		Long: `Print one embedded skill file. NAME defaults to SKILL.md and may be given
-with or without the references/ prefix.
+with or without the references/ prefix. A NAME that starts with a skill's
+directory picks that skill: "pay-links" is its SKILL.md, "pay-links/inputs" its
+references/inputs.md. --skill does the same.
 
-With --output raw the file is written verbatim, which is what makes a top-level
-skills/ directory in the repository unnecessary:
+With --output raw the file is written verbatim:
 
-  pay skills print --output raw > SKILL.md`,
-		Args: maxArgs(1, "pay skills print [NAME]"),
+  pay skills print --output raw > SKILL.md
+  pay skills print pay-links --output raw`,
+		Args: maxArgs(1, "pay skills print [NAME] [--skill pay|pay-links]"),
 		ValidArgsFunction: func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
-			return skills.Names(), cobra.ShellCompDirectiveNoFileComp
+			out := skills.Names()
+			for _, n := range skills.SkillNames() {
+				if n == skills.Name {
+					continue
+				}
+				for _, f := range skills.NamesOf(n) {
+					out = append(out, n+"/"+f)
+				}
+			}
+			return out, cobra.ShellCompDirectiveNoFileComp
 		},
 		RunE: Handle(rt, "skills print", func(_ context.Context, rt *Runtime, args []string) (*output.Envelope, error) {
+			names, err := skills.CheckSkills([]string{skill})
+			if err != nil {
+				return nil, err
+			}
 			name := skills.SkillFile
 			if len(args) == 1 {
 				name = args[0]
 			}
-			data, err := skills.Read(name)
+			which, doc := skills.SplitSkillPath(name, names[0])
+			data, err := skills.ReadOf(which, doc)
 			if err != nil {
 				return nil, apierr.From(err).
-					WithDidYouMean(apierr.DidYouMean(name, skills.Names())...).
-					WithHint("`pay skills list` names every embedded file.")
+					WithDidYouMean(apierr.DidYouMean(doc, skills.NamesOf(which))...).
+					WithHint("`pay skills list --skill %s` names every file of that skill.", which)
 			}
-			resolved := skills.Resolve(name)
+			resolved := skills.ResolveIn(which, doc)
 			return output.New("skills print", output.KindRaw, jsonValue(map[string]any{
+				"skill":   which,
 				"path":    resolved,
 				"bytes":   len(data),
 				"sha256":  skills.Sum(data),
@@ -688,17 +730,19 @@ skills/ directory in the repository unnecessary:
 			})).WithRawBody(data, true), nil
 		}),
 	}
+	cmd.Flags().StringVar(&skill, "skill", skills.Name, "the skill to print from: "+strings.Join(skills.SkillNames(), ", "))
 	SetHelp(cmd, &Help{
-		Synopsis: []string{"pay skills print [NAME]"},
+		Synopsis: []string{"pay skills print [NAME] [--skill pay|pay-links]"},
 		Args: []ArgSpec{{Name: "NAME", Required: false, Type: "string",
-			ValuesFrom: "pay skills list --path .files[].name",
+			ValuesFrom: "pay skills list --path .files[].path",
 			Example:    "references/recipes.md  (the references/ prefix is optional; defaults to SKILL.md)"}},
-		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"name":"SKILL.md","bytes":12345,"content":"…"}  · --output raw prints the file verbatim`},
+		Output:    OutputSpec{Kind: output.KindOpResult, Skeleton: `{"skill":"pay","path":"SKILL.md","bytes":12345,"sha256":"…","content":"…"}  · --output raw prints the file verbatim`},
 		ExitCodes: []int{apierr.ExitOK, apierr.ExitInternal, apierr.ExitNotFound, apierr.ExitValidation},
 		Examples: []Example{
 			{Why: "the main skill, verbatim", Cmd: "pay skills print --output raw"},
 			{Why: "regenerate a checked-in copy from the binary", Cmd: "pay skills print --output raw > SKILL.md"},
 			{Why: "one reference file", Cmd: "pay skills print references/recipes.md --output raw"},
+			{Why: "the internal-link skill", Cmd: "pay skills print pay-links --output raw"},
 			{Why: "the prefix is optional", Cmd: "pay skills print recipes.md --output raw"},
 			{Why: "how big is it?", Cmd: "pay skills print --path .bytes --output id"},
 		},

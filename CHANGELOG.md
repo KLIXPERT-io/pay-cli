@@ -32,6 +32,24 @@ improving an `error.message` or `hint` are **not** breaking. Never branch on
 
 ## [Unreleased]
 
+### Added
+
+- **The `pay-links` agent skill.** A second skill next to `pay`, at `skills/pay-links/`,
+  for the internal-link engine: the flow from keyword mapping to verified link, every
+  `pay links` command with the flags agents need, the rules an agent must not bend (it
+  never approves, rejects or publishes for a person, never works around an editor's
+  unpublished draft, never sets `publish = "auto"`), and references for the input files,
+  `links.toml`, proposal statuses and rule checks, and every error, failure and warning
+  code. Its own trigger loads it for internal-linking work even when nobody mentions
+  Payload. `pay skills install` and `pay skills update` now install both skills;
+  `npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay-links` installs
+  it from the repository.
+- `pay skills install|update|uninstall|status --skill pay|pay-links` acts on one skill
+  (default: both). `pay skills list --skill` and `pay skills print --skill` (or a NAME
+  like `pay-links/inputs`) read the other skill's files. Install, uninstall and status
+  results carry a `skill` field per target, and `pay skills list` names every embedded
+  skill in `data.skills`.
+
 ## [0.4.0] — 2026-12-12
 
 ### Added

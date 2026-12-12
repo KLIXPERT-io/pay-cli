@@ -201,12 +201,18 @@ pay config explain    # every resolved setting and exactly which layer set it
 
 ## Use with coding agents
 
-PayCLI ships an agent skill — the envelope, the exit-code table, the query DSL and the
-handful of Payload behaviours that produce confidently wrong answers when guessed. It
-lives in this repository at [`skills/pay/`](skills/pay/), and there are two ways to
-install it.
+PayCLI ships two agent skills:
 
-**1. From the binary (offline, recommended).** The skill is compiled into `pay`, so this
+* [`skills/pay/`](skills/pay/) — the envelope, the exit-code table, the query DSL and the
+  handful of Payload behaviours that produce confidently wrong answers when guessed.
+* [`skills/pay-links/`](skills/pay-links/) — the internal-link engine (`pay links`): the
+  keyword mapping, the workspace, proposals and their review, drafts, publishing,
+  verification, and the rules an agent must not bend (it never approves or publishes for
+  a person).
+
+There are two ways to install them.
+
+**1. From the binary (offline, recommended).** The skills are compiled into `pay`, so this
 needs no network and no Node:
 
 ```sh
@@ -218,16 +224,17 @@ not install PayCLI first, or you want the skill in a tool PayCLI does not know a
 
 ```sh
 npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay
+npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay-links
 ```
 
-Both routes copy the *same* files — `skills/pay/` is a Go package that owns the
-`go:embed`, so the tree inside the binary is the tree in the repository, and there is only
-ever one copy to keep up to date. Only route 1 can also write `references/PROJECT.md` for
+Both routes copy the *same* files — `skills/` is a Go package that owns the `go:embed` of
+both trees, so the trees inside the binary are the trees in the repository, and there is
+only ever one copy to keep up to date. Only route 1 can also write `references/PROJECT.md` for
 the project you are standing in, and only route 1 records `.pay-skill.json` so
 `pay skills status` can tell you when your copy has gone stale.
 
-`pay skills install` copies the skill into every agent skills directory that already exists under your
-project root — `.claude/skills/pay/`, `.codex/`, `.cursor/`, `.gemini/`, `.antigravity/`,
+`pay skills install` copies both skills into every agent skills directory that already exists under your
+project root — `.claude/skills/pay/` and `.claude/skills/pay-links/`, `.codex/`, `.cursor/`, `.gemini/`, `.antigravity/`,
 `.opencode/`, `.windsurf/`, `.continue/`, `.crush/`, `.kiro/`, `.qwen/`, `.qoder/` — and
 never creates one for an agent you do not use.
 
@@ -235,6 +242,7 @@ never creates one for an agent you do not use.
 pay skills install --with-project-context   # + references/PROJECT.md for THIS project
 pay skills install --global                 # into $HOME instead of the project
 pay skills install --agent claude,codex     # only these, creating the directories
+pay skills install --skill pay-links        # only the internal-link skill
 pay skills install --dir ~/.config/anything/skills
 pay skills status                           # what is installed, and is it stale
 pay skills update                           # refresh to this binary's version

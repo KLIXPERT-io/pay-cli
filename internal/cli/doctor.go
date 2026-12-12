@@ -503,7 +503,7 @@ func (rt *Runtime) skillChecks(r *doctorReport, m *discovery.Manifest, add func(
 			stale++
 		}
 		targets = append(targets, map[string]any{
-			"agent": t.Agent, "dir": t.Dir, "installed": t.Installed,
+			"agent": t.Agent, "skill": t.Skill, "dir": t.Dir, "installed": t.Installed,
 			"cli_version": t.CLIVersion, "stale": t.Stale,
 			"project_doc_stale":  t.ProjectDocStale,
 			"discovery_revision": t.DiscoveryRevision,
