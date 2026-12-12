@@ -32,6 +32,8 @@ improving an `error.message` or `hint` are **not** breaking. Never branch on
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-12
+
 ### Added
 
 - **The `pay-links` agent skill.** A second skill next to `pay`, at `skills/pay-links/`,
@@ -590,7 +592,8 @@ First public release.
 - `--verify-sort` and `--allow-write-probes` are opt-in because they cost extra requests
   and, in the second case, write to the project.
 
-[Unreleased]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KLIXPERT-io/pay-cli/compare/v0.1.0...v0.2.0
