@@ -9,6 +9,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -186,7 +187,20 @@ func syncLinksIndex(ctx context.Context, d *Deps, ws *linksWorkspace, full bool)
 	if err != nil {
 		return nil, nil, err
 	}
+	// A changed URL setting changes URLs without touching a document, so
+	// only a full read brings the index up to date.
+	settings := urlSettings(cfg.SiteURL, cfg.URLPaths, cfg.TrailingSlash, locale)
+	stored, err := ws.urlSettingsStored()
+	if err != nil {
+		return nil, nil, err
+	}
+	if !full && stored != settings && len(idx.Pages) > 0 {
+		full, res.Full = true, true
+		d.RT.Warn(output.Warning{Code: "links_urls_reread",
+			Message: "the profile's URL settings differ from the ones the index was built with (or were never recorded), so every document is read again"})
+	}
 	r := &indexReader{d: d, ws: ws, client: client, locale: locale, siteURL: cfg.SiteURL, urlPaths: cfg.URLPaths,
+		slash: cfg.TrailingSlash, follow: newRelatedDocs(ctx, d, client, locale).follow, noURL: map[string]string{},
 		owned: func(ref content.Ref, version string) bool {
 			last, ok := book.LastWrite(ref)
 			return ok && version != "" && last.Version == version
@@ -213,6 +227,7 @@ func syncLinksIndex(ctx context.Context, d *Deps, ws *linksWorkspace, full bool)
 		}
 	}
 	normalizeLinkTargets(idx)
+	alignURLs(idx, snap)
 	idx.Snapshot = snap.ID
 	idx.SyncedAt = d.RT.Now()
 	res.SyncedAt = idx.SyncedAt
@@ -226,10 +241,17 @@ func syncLinksIndex(ctx context.Context, d *Deps, ws *linksWorkspace, full bool)
 			Message: strings.Join(r.unconfirmed, ", ") + " list no editorial fields in links.toml, so every rich-text field was read",
 			Hint:    `name them, e.g. [collections.pages] fields = ["layout[*].richText"], then pay links index sync --full`})
 	}
+	for _, slug := range slices.Sorted(maps.Keys(r.noURL)) {
+		d.RT.Warn(output.Warning{Code: "links_url_unresolved", Message: r.noURL[slug],
+			Hint: "such pages are never a link target; check profiles." + cfg.Profile + ".url_paths." + slug + " with pay url " + slug + " <id>"})
+	}
 	if d.cfg().DryRun {
 		return res, idx, nil
 	}
 	if err := ws.saveIndex(idx); err != nil {
+		return nil, nil, err
+	}
+	if err := ws.writeState(linksURLsFile, linksURLs{Format: 1, Settings: settings}); err != nil {
 		return nil, nil, err
 	}
 	synced := idx.SyncedAt
@@ -243,12 +265,19 @@ func syncLinksIndex(ctx context.Context, d *Deps, ws *linksWorkspace, full bool)
 
 // indexReader reads one workspace's collections.
 type indexReader struct {
-	d           *Deps
-	ws          *linksWorkspace
-	client      *payload.Client
-	locale      string
-	siteURL     string
-	urlPaths    map[string]string
+	d        *Deps
+	ws       *linksWorkspace
+	client   *payload.Client
+	locale   string
+	siteURL  string
+	urlPaths map[string]string
+	slash    bool
+	// follow reads related documents for url_paths templates.
+	follow func(collection, field, target string, id any) (payload.Doc, string, error)
+	// urlErr is a read that failed while building a URL: the sync stops.
+	urlErr error
+	// noURL says for one page per collection why it got no URL.
+	noURL       map[string]string
 	unconfirmed []string
 	// owned reports whether a version of a page is the engine's own last
 	// write: such a draft is not someone's work in progress.
@@ -324,6 +353,9 @@ func (r *indexReader) syncCollection(ctx context.Context, t *collTarget, idx *le
 		}
 		for _, doc := range docs {
 			p := r.page(t, doc, match)
+			if r.urlErr != nil {
+				return nil, r.urlErr
+			}
 			col.Read++
 			if p.URL == "" {
 				col.NoURL++
@@ -418,7 +450,17 @@ func (r *indexReader) page(t *collTarget, in indexDoc, match func(string) bool) 
 		UpdatedAt:  docTime(doc, "updatedAt"),
 		Paragraphs: []content.Paragraph{},
 	}
-	if path, _, err := resolveFrontendPath(t.Slug, doc, r.urlPaths[t.Slug], r.locale); err == nil {
+	route := urlRoute{Template: r.urlPaths[t.Slug], TrailingSlash: r.slash, Locale: r.locale, Follow: r.follow}
+	path, _, err := resolveFrontendPath(t.Slug, doc, route)
+	var read *relatedReadError
+	switch {
+	case errors.As(err, &read):
+		r.urlErr = read.err
+	case err != nil:
+		if r.noURL != nil && r.noURL[t.Slug] == "" {
+			r.noURL[t.Slug] = err.Error()
+		}
+	default:
 		if u, err := mapping.CanonicalURL(joinSiteURL(r.siteURL, path)); err == nil {
 			p.URL = u
 		}

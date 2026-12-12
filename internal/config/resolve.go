@@ -222,6 +222,7 @@ type Resolved struct {
 	// template's route. URLPaths is merged per key across the layers.
 	SiteURL          string
 	URLPaths         map[string]string
+	TrailingSlash    bool
 	PreviewPath      string
 	PreviewSecretEnv string
 
@@ -745,6 +746,9 @@ func (r *res) resolveSite() {
 		}
 	}
 
+	r.out.TrailingSlash = r.boolChain("trailing_slash", nil, nil,
+		func(p *Profile) *bool { return p.TrailingSlash }, false, false)
+
 	r.out.PreviewPath = r.profileString("preview_path", nil,
 		func(p *Profile) string { return p.PreviewPath }, DefaultPreviewPath)
 	if !strings.HasPrefix(r.out.PreviewPath, "/") {
@@ -1266,6 +1270,7 @@ func (r *Resolved) Explain() map[string]Setting {
 	add("blocks", r.Blocks)
 	add("site_url", redact.URL(r.SiteURL))
 	add("url_paths", r.URLPaths)
+	add("trailing_slash", r.TrailingSlash)
 	add("preview_path", r.PreviewPath)
 	add("preview_secret_env", r.PreviewSecretEnv)
 

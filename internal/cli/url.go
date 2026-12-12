@@ -63,11 +63,16 @@ func newURLCmd(rt *Runtime) *cobra.Command {
 		Long: `Print where a document lives on the SITE (not the API), and whether that is live.
 
 The path is resolved in this order, and data.path_source says which one answered:
+  template     the profile's url_paths.<collection>, e.g. "/posts/{slug}"; a
+               configured template always wins
   breadcrumbs  the last breadcrumbs[].url (the nested-docs plugin keeps it current)
-  template     the profile's url_paths.<collection>, e.g. "/posts/{slug}"; any
-               {field} or {a.b} of the document, {id}, {locale}
   slug         "/{slug}" — the Payload website template's pages route
   home         a path of /home (or slug home) is served at "/"
+A template takes any {field} or {a.b} of the document, {id} and {locale}. A list
+is indexed from either end ({breadcrumbs.-1.url}; a value that starts with "/"
+keeps its slashes). A relationship held as an id is read from its collection:
+{primaryCategory:categories.slug} names it, {primaryCategory.slug} works when
+the schema knows it. trailing_slash = true in the profile ends every path in "/".
 The host is the profile's site_url, which defaults to base_url's origin because
 Payload 3 serves the site and the API from one Next.js app.
 
@@ -134,6 +139,8 @@ func urlHelp() *Help {
 			{Why: "fetch the draft-mode page with the saved cookies",
 				Cmd: `curl -sS -H "Cookie: $(jq -r 'map(.name+"="+.value)|join("; ")' ~/.local/state/pay/preview/default.cookies.json)" "$(pay url pages 47 --path .url --output id)"`},
 			{Why: "teach posts their route once", Cmd: "pay config set profiles.default.url_paths.posts '/posts/{slug}'"},
+			{Why: "a route with the slug of a related document", Cmd: "pay config set profiles.default.url_paths.posts '/blog/{primaryCategory:categories.slug}/{slug}'"},
+			{Why: "a site that ends every URL in a slash", Cmd: "pay config set profiles.default.trailing_slash true"},
 		},
 		Mistakes: []Mistake{
 			{Wrong: "Publishing a page to stage just to screenshot it.",
@@ -148,7 +155,7 @@ func urlHelp() *Help {
 		SeeAlso: []string{
 			"pay auth preview-secret   # where the preview secret comes from",
 			"pay get <collection> --slug <slug>   # the document itself",
-			"pay doctor   # site_url, url_paths and preview configuration",
+			"pay doctor   # site_url, url_paths, trailing_slash and preview configuration",
 		},
 	}
 }
@@ -235,8 +242,9 @@ func runURL(ctx context.Context, d *Deps, f *urlFlags, collection, id string) (*
 	if useDraft && docs.newest != nil {
 		source = docs.newest
 	}
-	tmpl := cfg.URLPaths[t.Slug]
-	path, pathSource, err := resolveFrontendPath(t.Slug, source, tmpl, locale)
+	route := urlRoute{Template: cfg.URLPaths[t.Slug], TrailingSlash: cfg.TrailingSlash, Locale: locale,
+		Follow: newRelatedDocs(ctx, d, client, locale).follow}
+	path, pathSource, err := resolveFrontendPath(t.Slug, source, route)
 	if err != nil {
 		return nil, withURLPathHint(err, cfg.Profile, t.Slug)
 	}
@@ -257,7 +265,7 @@ func runURL(ctx context.Context, d *Deps, f *urlFlags, collection, id string) (*
 		res.Slug = &s
 	}
 	if res.Draft && docs.stored != nil && docs.stored["id"] != nil {
-		if pubPath, _, err := resolveFrontendPath(t.Slug, docs.stored, tmpl, locale); err == nil && pubPath != path {
+		if pubPath, _, err := resolveFrontendPath(t.Slug, docs.stored, route); err == nil && pubPath != path {
 			res.PublishedPath = &pubPath
 		}
 	}
@@ -377,29 +385,46 @@ func fetchURLDocsWith(ctx context.Context, client *payload.Client, t *collTarget
 	return out, nil
 }
 
-// resolveFrontendPath is F9's path ladder: breadcrumbs, then the url_paths
-// template, then /{slug}; a resulting /home is served at "/". It is pure.
-func resolveFrontendPath(collection string, doc payload.Doc, tmpl, locale string) (string, string, error) {
+// resolveFrontendPath is F9's path ladder: the url_paths template when the
+// collection has one (configuration beats inference), else breadcrumbs, else
+// /{slug}; a resulting /home is served at "/". It reads nothing but doc and
+// what r.Follow returns.
+func resolveFrontendPath(collection string, doc payload.Doc, r urlRoute) (string, string, error) {
 	path, source := "", ""
-	if bc, ok := doc["breadcrumbs"].([]any); ok && len(bc) > 0 {
-		if last, ok := bc[len(bc)-1].(map[string]any); ok {
-			if u, ok := last["url"].(string); ok && strings.HasPrefix(u, "/") {
-				path, source = u, PathSourceBreadcrumbs
-			}
-		}
-	}
-	if path == "" && tmpl != "" {
+	if tmpl := r.Template; tmpl != "" {
+		var cause error
 		rendered, err := expandTemplate(tmpl, func(key string) (string, bool) {
 			if key == "locale" {
-				return locale, locale != ""
+				return r.Locale, r.Locale != ""
 			}
-			return docValue(doc, key)
-		}, pathEscaper)
+			v, err := templateValue(collection, doc, key, r)
+			if err != nil {
+				cause = err
+				return "", false
+			}
+			return v, true
+		}, routeEscaper)
 		if err != nil {
+			if cause != nil {
+				err = cause
+			}
+			var read *relatedReadError
+			if errors.As(err, &read) {
+				return "", "", err
+			}
 			return "", "", apierr.Wrap(err, apierr.CodeInvalidOption,
 				"url_paths.%s = %q cannot be filled from %s %v: %s", collection, tmpl, collection, doc.ID(), err.Error())
 		}
 		path, source = rendered, PathSourceTemplate
+	}
+	if path == "" {
+		if bc, ok := doc["breadcrumbs"].([]any); ok && len(bc) > 0 {
+			if last, ok := bc[len(bc)-1].(map[string]any); ok {
+				if u, ok := last["url"].(string); ok && strings.HasPrefix(u, "/") {
+					path, source = u, PathSourceBreadcrumbs
+				}
+			}
+		}
 	}
 	if path == "" {
 		if s, ok := doc["slug"].(string); ok && s != "" {
@@ -411,8 +436,11 @@ func resolveFrontendPath(collection string, doc payload.Doc, tmpl, locale string
 			"cannot derive a frontend path for %s %v: it has no breadcrumbs, no slug, and the profile has no url_paths.%s template",
 			collection, doc.ID(), collection)
 	}
-	if path == "/home" {
+	if path == "/home" || path == "/home/" {
 		path, source = "/", PathSourceHome
+	}
+	if r.TrailingSlash {
+		path = withSlash(path)
 	}
 	return path, source, nil
 }
@@ -425,19 +453,8 @@ func withURLPathHint(err error, profile, collection string) error {
 	return e
 }
 
-// docValue reads a dotted path of scalars from a document.
-func docValue(doc payload.Doc, key string) (string, bool) {
-	var cur any = map[string]any(doc)
-	for _, seg := range strings.Split(key, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return "", false
-		}
-		cur, ok = m[seg]
-		if !ok {
-			return "", false
-		}
-	}
+// scalarString is a document value as a URL can hold it.
+func scalarString(cur any) (string, bool) {
 	switch v := cur.(type) {
 	case string:
 		return v, v != ""

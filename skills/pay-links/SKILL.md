@@ -105,7 +105,7 @@ command runs per workspace at a time: `links_locked` (exit 3) means wait and ret
 
 ```bash
 pay links index sync                       # changed pages only; nothing is written to Payload
-pay links index sync --full                # everything, e.g. after editing links.toml fields
+pay links index sync --full                # everything, e.g. after editing links.toml fields or renaming a category used in url_paths
 pay links graph report --out report.md     # inbound links and anchors per target, orphans
 pay links graph report --target 'Sardinien Urlaub' --top 0
 ```

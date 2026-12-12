@@ -166,6 +166,7 @@ func runLinksGraph(d *Deps, f *linksGraphFlags) (*output.Envelope, error) {
 		}
 		targets = []mapping.Target{t}
 	}
+	alignURLs(idx, snap)
 	rep := buildGraph(idx, book, snap, targets, f.top)
 	if f.out != "" {
 		if err := fsatomic.Write(f.out, renderGraphMarkdown(rep), 0o644); err != nil {
@@ -179,7 +180,7 @@ func runLinksGraph(d *Deps, f *linksGraphFlags) (*output.Envelope, error) {
 // resolveTarget looks a target up the way `pay links mapping show` does and
 // insists on exactly one: the engine never guesses a target (ILA §4 A).
 func resolveTarget(snap *mapping.Snapshot, q string) (mapping.Target, error) {
-	ms := mapping.Resolve(snap, q)
+	ms := resolveMapping(snap, q)
 	switch len(ms) {
 	case 0:
 		return mapping.Target{}, apierr.New(apierr.CodeMappingNoMatch, "no target of mapping %s matches %q", snap.ID, q).

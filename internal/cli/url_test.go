@@ -404,7 +404,7 @@ func TestResolveFrontendPath(t *testing.T) {
 		{"template with dotted and id", "/{locale}/blog/{category.slug}/{id}-{slug}", "de", "/de/blog/news/9-hello%20world", PathSourceTemplate, doc, false},
 		{"template value in a query is query-escaped", "/search?q={slug}", "", "/search?q=hello+world", PathSourceTemplate, doc, false},
 		{"a hole in the template is an error", "/blog/{author.slug}", "", "", "", doc, true},
-		{"breadcrumbs beat a template", "/x/{slug}", "", "/a/b", PathSourceBreadcrumbs,
+		{"a template beats breadcrumbs", "/x/{slug}", "", "/x/b", PathSourceTemplate,
 			payload.Doc{"id": 1, "slug": "b", "breadcrumbs": []any{map[string]any{"url": "/a/b"}}}, false},
 		{"breadcrumb /home is served at /", "", "", "/", PathSourceHome,
 			payload.Doc{"id": 1, "slug": "home", "breadcrumbs": []any{map[string]any{"url": "/home"}}}, false},
@@ -412,7 +412,7 @@ func TestResolveFrontendPath(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, source, err := resolveFrontendPath("posts", tc.doc, tc.tmpl, tc.locale)
+			got, source, err := resolveFrontendPath("posts", tc.doc, urlRoute{Template: tc.tmpl, Locale: tc.locale})
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("want an error, got %q", got)

@@ -634,7 +634,7 @@ mapping_no_match (exit 4).`,
 			return nil, err
 		}
 		query := args[1]
-		matches := mapping.Resolve(s, query)
+		matches := resolveMapping(s, query)
 		if len(matches) == 0 {
 			return nil, apierr.New(apierr.CodeMappingNoMatch, "no target of %s matches %q", s.ID, query).
 				WithHint("check the spelling, or look the page up by its URL or its path (starting with /)")

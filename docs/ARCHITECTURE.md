@@ -516,6 +516,7 @@ blocks           = {}              # optional manual blockType map, see §9.7
 
 # --- Frontend URLs and draft preview (§9.16). All optional.
 # site_url           = "https://www.example.com"   # default: base_url's ORIGIN (source "derived:base_url")
+# trailing_slash     = true                        # every resolved path ends in "/"
 # preview_path       = "/next/preview?path={path}&previewSecret={secret}"   # the website template's route (default)
 # preview_secret_env = "PREVIEW_SECRET"            # the NAME of an env var holding the preview secret
 # [profiles.local.url_paths]
@@ -564,7 +565,7 @@ and `preview_path` must start with `/` (`invalid_option`, with a runnable `pay c
 `url_paths` merges per collection across layers (project wins per key, like `blocks`).
 `preview_secret_env` holds an env-var **name**; it is on redaction's non-secret allowlist (next to
 `token_exp`) so `pay config explain` can show it. `pay config explain` reports `site_url`,
-`url_paths`, `preview_path`, `preview_secret_env`, `census_max_docs`, `backup_dir` and `no_backup`.
+`url_paths`, `trailing_slash`, `preview_path`, `preview_secret_env`, `census_max_docs`, `backup_dir` and `no_backup`.
 
 **`census_max_docs`** (`[defaults]`, int, default 500, negative rejected) bounds the block census
 (§7.10c); `PAY_CENSUS_MAX_DOCS` and the catalog verbs' `--census-max-docs N` override it.
@@ -4015,14 +4016,23 @@ supplies the stored state (`status` = its `_status`, `has_unpublished_changes: t
 request, `status: null`. `--draft`/`--preview` resolve the path from the newest version (`draft: true`)
 and report `published_path` when it differs.
 
-**9.16.2 Path ladder** (`resolveFrontendPath`, pure): the last `breadcrumbs[].url` starting with `/`
-(nested-docs plugin) → the profile's `url_paths[collection]` template → `"/" + PathEscape(slug)` →
-otherwise `feature_unavailable` (exit 10) with a `pay config set profiles.<p>.url_paths.<c> '/<c>/{slug}'`
-hint. A resulting `/home` becomes `/` (`path_source: home`). Template placeholders: any document field
-or dotted scalar path (`{slug}`, `{category.slug}`, `{id}`) and `{locale}`; path-escaped before the
-first `?`, query-escaped after it; a placeholder without a value is `invalid_option` (no URL with a
-hole). Warnings: `url_path_guessed` (`/{slug}` on a collection other than `pages`), `url_not_live` (no
-published version and not `--draft`/`--preview`; hint `pay url <c> <id> --preview`).
+**9.16.2 Path ladder** (`resolveFrontendPath`): the profile's `url_paths[collection]` template
+(configuration beats inference) → the last `breadcrumbs[].url` starting with `/` (nested-docs
+plugin) → `"/" + PathEscape(slug)` → otherwise `feature_unavailable` (exit 10) with a
+`pay config set profiles.<p>.url_paths.<c> '/<c>/{slug}'` hint. A path of `/home` is served at `/`;
+`trailing_slash` then ends the path in `/`. Template placeholders are dotted paths with list
+indexes (negative from the end) and `field:collection` for a relationship held as an id, which is
+read once per run; without `:collection` the schema's `relationTo` decides. A value that starts
+with `/` keeps its slashes. Other placeholders: `{id}`, `{locale}`; values are path-escaped before
+the first `?`, query-escaped after it; a placeholder without a value is `invalid_option` (no URL with
+a hole). Warnings: `url_path_guessed` (`/{slug}` on a collection other than `pages`), `url_not_live`
+(no published version and not `--draft`/`--preview`; hint `pay url <c> <id> --preview`).
+
+**9.16.2a URLs in `pay links`.** Page URLs and link targets take the mapping's spelling when they
+differ only in the trailing slash (self links, existing links, inbound counts, target lookup).
+`state/urls.json` fingerprints `site_url`, `url_paths`, `trailing_slash` and the locale; when they
+change, `index sync` reads every document again (`links_urls_reread`). A related document's own
+change (a renamed category) needs `index sync --full`.
 
 **9.16.3 `--preview`.** Resolve the secret first (§5.5; `preview_secret_missing`, exit 9, before any
 request when `{secret}` is needed); expand `preview_path` (`{path}`, `{secret}`, `{collection}`,

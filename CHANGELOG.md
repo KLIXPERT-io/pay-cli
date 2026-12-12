@@ -32,6 +32,23 @@ improving an `error.message` or `hint` are **not** breaking. Never branch on
 
 ## [Unreleased]
 
+### Changed
+
+- A `url_paths.<collection>` template now wins over nested-docs breadcrumbs. Collections
+  without a template resolve as before.
+
+### Added
+
+- `url_paths` templates take list indexes (`{breadcrumbs.-1.url}`) and read related
+  documents (`{primaryCategory:categories.slug}`).
+- Profile key `trailing_slash`: every resolved path ends in `/`.
+
+### Fixed
+
+- `pay links` no longer treats two spellings of a URL that differ only in the trailing slash
+  as two pages, which proposed links from a page to itself and listed targets as unindexed.
+- `pay links index sync` reads every document again when the URL settings change.
+
 ## [0.5.0] — 2026-12-12
 
 ### Added

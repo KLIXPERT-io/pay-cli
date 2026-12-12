@@ -510,8 +510,12 @@ pay url pages --slug about --draft # where the newest draft will live
 pay url pages 47 --preview         # draft-preview handshake; saves the cookie to a 0600 file
 ```
 
-The path comes from nested-docs breadcrumbs, then from a `url_paths` template
-(`pay config set profiles.<p>.url_paths.posts '/posts/{slug}'`), then from the slug. The
+The path comes from the collection's `url_paths` template when one is configured
+(`pay config set profiles.<p>.url_paths.posts '/posts/{slug}'`), else from nested-docs
+breadcrumbs, else from the slug. A template can index a list
+(`/destinations{breadcrumbs.-1.url}`) and read a related document
+(`/blog/{primaryCategory:categories.slug}/{slug}`); `trailing_slash = true` ends every path
+in `/`. The
 host is `site_url`, which defaults to the Payload origin. `--preview` works with the Payload
 website template's `/next/preview` route. It needs the site's preview secret, from
 `PAY_PREVIEW_SECRET`, a variable named by `preview_secret_env`, or
@@ -742,6 +746,7 @@ Config-file keys for the same features (`pay config set KEY VALUE` writes them):
 | `census_max_docs` | `[defaults]` | documents per collection the block census reads |
 | `site_url` | `[profiles.<p>]` | the site's origin, when it is not the Payload origin |
 | `url_paths.<collection>` | `[profiles.<p>]` | the site path of a collection, e.g. `"/posts/{slug}"` |
+| `trailing_slash` | `[profiles.<p>]` | every resolved path ends in `/` |
 | `preview_path` | `[profiles.<p>]` | the site's preview route (default `/next/preview?path={path}&previewSecret={secret}`) |
 | `preview_secret_env` | `[profiles.<p>]` | the name of an environment variable that holds the preview secret |
 

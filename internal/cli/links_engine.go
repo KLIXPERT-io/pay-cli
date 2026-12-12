@@ -86,6 +86,7 @@ func (ws *linksWorkspace) engine(idx *ledger.Index, book *ledger.Book) (*linksEn
 	if err != nil {
 		return nil, ws.configError("language = %q: %s", ws.Cfg.Language, err.Error())
 	}
+	alignURLs(idx, snap)
 	e := &linksEngine{ws: ws, snap: snap, an: an, book: book, idx: idx, targets: map[string]*mapping.Target{},
 		pages: map[string]*content.Page{}, docs: idx.ByDoc()}
 	for i := range snap.Targets {
@@ -440,6 +441,12 @@ func (e *linksEngine) pageOf(t *collTarget, doc payload.Doc, ref content.Ref) *c
 	r := &indexReader{ws: e.ws, locale: ref.Locale, siteURL: e.siteURL, urlPaths: e.urlPaths}
 	p := r.page(t, indexDoc{doc: doc, status: content.StatusPublished}, m)
 	resolveLinkTargets(p, e.docs)
+	// Writing a link does not move a page, and the indexed URL was built
+	// with everything url_paths needs.
+	if old := e.idx.Get(ref); old != nil {
+		p.URL = old.URL
+	}
+	newURLSpellings(e.idx, e.snap).page(p)
 	return p
 }
 
@@ -514,7 +521,7 @@ func (e *linksEngine) linksTo(l lexical.Link, t ledger.Target) bool {
 		u = joinSiteURL(e.siteURL, u)
 	}
 	c, err := mapping.CanonicalURL(u)
-	return err == nil && c == t.URL
+	return err == nil && sameURL(c, t.URL)
 }
 
 // ---------------------------------------------------------------------------

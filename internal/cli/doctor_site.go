@@ -138,6 +138,7 @@ func (rt *Runtime) siteChecks(r *doctorReport, add func(Check)) {
 		paths = map[string]string{}
 	}
 	r.Site["url_paths"] = paths
+	r.Site["trailing_slash"] = cfg.TrailingSlash
 
 	if cfg.SiteURL == "" {
 		add(Check{Name: "site_url", Status: CheckWarn, Detail: "no site_url could be derived; `pay url` cannot build URLs",
@@ -156,8 +157,9 @@ func (rt *Runtime) siteChecks(r *doctorReport, add func(Check)) {
 
 	if len(paths) == 0 {
 		add(Check{Name: "url_paths", Status: CheckOK,
-			Detail: "no url_paths templates: `pay url` uses breadcrumbs, else /{slug}, and flags /{slug} as a guess outside pages",
-			Hint:   "pay config set profiles." + cfg.Profile + ".url_paths.posts '/posts/{slug}'"})
+			Detail: "no url_paths templates: `pay url` uses breadcrumbs, else /{slug}, and flags /{slug} as a guess outside pages; " +
+				"a template, once set, wins over breadcrumbs",
+			Hint: "pay config set profiles." + cfg.Profile + ".url_paths.posts '/posts/{slug}'"})
 	} else {
 		keys := make([]string, 0, len(paths))
 		for k := range paths {

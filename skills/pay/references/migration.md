@@ -205,15 +205,18 @@ pay url pages 47 --path .url --output id  # just the URL, as plain text
 pay url pages 47 --draft                  # where it WILL live (slug/parent changed in a draft)
 ```
 
-* `path_source`: `breadcrumbs` (nested-docs; trustworthy) · `template` (the profile's
-  `url_paths.<collection>`) · `slug` (`/{slug}` — a GUESS outside `pages`, warning
+* `path_source`: `template` (the profile's `url_paths.<collection>`; wins when set) ·
+  `breadcrumbs` (nested-docs) · `slug` (`/{slug}` — a GUESS outside `pages`, warning
   `url_path_guessed`) · `home` (`/home` is served at `/`).
 * `status: draft` = never published: the URL 404s for visitors (`url_not_live`).
   `has_unpublished_changes: true` = the newest version is a draft; `data.published_path`
   is where it is live now, if different.
 * Teach a collection its route once:
   `pay config set profiles.<profile>.url_paths.posts '/posts/{slug}'` (placeholders: any field
-  or dotted path at depth 0, `{id}`, `{locale}`).
+  or dotted path at depth 0, `{id}`, `{locale}`, a list index from either end as in
+  `{breadcrumbs.-1.url}`, and a related document's field as in
+  `{primaryCategory:categories.slug}`).
+* A site whose URLs end in a slash: `pay config set profiles.<profile>.trailing_slash true`.
 * The host is `site_url`, defaulting to base_url's origin (Payload 3 is one Next.js app).
   Set `site_url` only when the site really lives elsewhere.
 
