@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// TestEmbeddedTreeIsTheOnDiskTree is the structural guarantee that replaced
+// TestEmbeddedTreeIsTheOnDiskTree is, for every skill, the structural guarantee that replaced
 // §1 conflict 18's "never create a top-level skills/ directory" rule.
 //
 // The old rule existed because a second copy of the skill would drift from the
@@ -22,12 +22,19 @@ import (
 // a vendored or generated copy, the two trees stop being the same bytes and
 // this fails.
 func TestEmbeddedTreeIsTheOnDiskTree(t *testing.T) {
+	for _, dir := range Dirs {
+		t.Run(dir, func(t *testing.T) { assertTreeIsOnDisk(t, dir) })
+	}
+}
+
+func assertTreeIsOnDisk(t *testing.T, dir string) {
+	t.Helper()
 	embedded := map[string][]byte{}
-	if err := fs.WalkDir(FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	if err := fs.WalkDir(FSOf(dir), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, readErr := fs.ReadFile(FS(), p)
+		b, readErr := fs.ReadFile(FSOf(dir), p)
 		if readErr != nil {
 			return readErr
 		}
@@ -40,14 +47,14 @@ func TestEmbeddedTreeIsTheOnDiskTree(t *testing.T) {
 		t.Fatal("the embedded skill tree is empty")
 	}
 
-	// Dir is a plain relative path from this package's directory, which is what
+	// dir is a plain relative path from this package's directory, which is what
 	// `go test` runs in. No embed involved: this is the real filesystem.
 	onDisk := map[string][]byte{}
-	if err := filepath.WalkDir(Dir, func(p string, d fs.DirEntry, err error) error {
+	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		rel, relErr := filepath.Rel(Dir, p)
+		rel, relErr := filepath.Rel(dir, p)
 		if relErr != nil {
 			return relErr
 		}
@@ -58,32 +65,35 @@ func TestEmbeddedTreeIsTheOnDiskTree(t *testing.T) {
 		onDisk[filepath.ToSlash(rel)] = b
 		return nil
 	}); err != nil {
-		t.Fatalf("walking %s on disk: %v", Dir, err)
+		t.Fatalf("walking %s on disk: %v", dir, err)
 	}
 
 	for _, p := range sortedKeys(embedded) {
 		want, ok := onDisk[p]
 		if !ok {
-			t.Errorf("%s is embedded but does not exist at skills/%s/%s", p, Dir, p)
+			t.Errorf("%s is embedded but does not exist at skills/%s/%s", p, dir, p)
 			continue
 		}
 		if !bytes.Equal(embedded[p], want) {
 			t.Errorf("skills/%s/%s differs from the copy compiled into the binary (%d vs %d bytes)",
-				Dir, p, len(want), len(embedded[p]))
+				dir, p, len(want), len(embedded[p]))
 		}
 	}
 	for _, p := range sortedKeys(onDisk) {
 		if _, ok := embedded[p]; !ok {
-			t.Errorf("skills/%s/%s exists on disk but is not embedded; `pay skills install` would not ship it", Dir, p)
+			t.Errorf("skills/%s/%s exists on disk but is not embedded; `pay skills install` would not ship it", dir, p)
 		}
 	}
 }
 
-// TestExactlyOneCopyOfTheSkill walks the whole repository and fails if a second
-// SKILL.md appears anywhere. "One copy" is the invariant; a duplicated tree
-// under internal/, a generated mirror or a stale assets/ directory would all
-// reintroduce exactly the drift conflict 18 was protecting against.
-func TestExactlyOneCopyOfTheSkill(t *testing.T) {
+// TestExactlyOneCopyOfEachSkill walks the whole repository and fails if a
+// SKILL.md appears anywhere but at skills/<dir>/SKILL.md for a dir in Dirs.
+// "One copy" is the invariant; a duplicated tree under internal/, a generated
+// mirror or a stale assets/ directory would all reintroduce exactly the drift
+// conflict 18 was protecting against. It also catches a new skill directory
+// that was never added to Dirs and the //go:embed line, which would ship from
+// `npx skills add` but not from `pay skills install`.
+func TestExactlyOneCopyOfEachSkill(t *testing.T) {
 	repoRoot := ".."
 	if _, err := os.Stat(filepath.Join(repoRoot, "go.mod")); err != nil {
 		t.Skipf("not running from the source tree: %v", err)
@@ -123,11 +133,15 @@ func TestExactlyOneCopyOfTheSkill(t *testing.T) {
 		t.Fatalf("walking the repository: %v", err)
 	}
 
-	want := path.Join("skills", Dir, "SKILL.md")
+	want := make([]string, 0, len(Dirs))
+	for _, dir := range Dirs {
+		want = append(want, path.Join("skills", dir, "SKILL.md"))
+	}
+	sort.Strings(want)
 	sort.Strings(found)
-	if len(found) != 1 || found[0] != want {
-		t.Fatalf("the repository must contain exactly one SKILL.md (%s), found:\n  %s",
-			want, strings.Join(found, "\n  "))
+	if strings.Join(found, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the repository must contain exactly one SKILL.md per skill:\n  %s\nfound:\n  %s",
+			strings.Join(want, "\n  "), strings.Join(found, "\n  "))
 	}
 }
 

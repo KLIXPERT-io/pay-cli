@@ -157,11 +157,12 @@ The same applies to Homebrew, nix, asdf, mise, scoop, chocolatey, snap and flatp
 
 ## Installing the agent skill
 
-PayCLI ships an agent skill that teaches an LLM coding agent how to drive the CLI safely:
-the JSON envelope, the exit-code table, the query mini-DSL and the Payload behaviours that
-produce confidently wrong answers when guessed. It lives in the repository at
-[`skills/pay/`](https://github.com/KLIXPERT-io/pay-cli/tree/main/skills/pay), and there are
-two ways to install it.
+PayCLI ships two agent skills that teach an LLM coding agent how to drive the CLI safely.
+[`skills/pay/`](https://github.com/KLIXPERT-io/pay-cli/tree/main/skills/pay) covers the JSON
+envelope, the exit-code table, the query mini-DSL and the Payload behaviours that produce
+confidently wrong answers when guessed;
+[`skills/pay-links/`](https://github.com/KLIXPERT-io/pay-cli/tree/main/skills/pay-links)
+covers the internal-link engine, `pay links`. There are two ways to install them.
 
 **From the binary — offline, and the one the installers use:**
 
@@ -169,8 +170,9 @@ two ways to install it.
 pay skills install
 ```
 
-No network, no Node, no `git`: the skill is compiled into `pay` with `go:embed`, so this
-works on an air-gapped machine and always matches the binary you are running.
+No network, no Node, no `git`: the skills are compiled into `pay` with `go:embed`, so this
+works on an air-gapped machine and always matches the binary you are running. It installs
+both; `--skill pay` or `--skill pay-links` picks one.
 `install.sh --with-skills` simply runs it for you.
 
 **With the [`skills`](https://github.com/anthropics/skills) CLI** — useful when you want
@@ -178,14 +180,15 @@ the skill in an editor or agent before (or without) installing PayCLI itself:
 
 ```sh
 npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay
+npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay-links
 ```
 
-This reads `skills/pay/` straight out of the repository and drops `pay/SKILL.md` plus its
-`references/` into your agent's skill directory. Re-run it to pull updates.
+This reads `skills/<name>/` straight out of the repository and drops its `SKILL.md` plus
+its `references/` into your agent's skill directory. Re-run it to pull updates.
 
 The two routes install the same bytes. `skills/` is a Go package that owns the `go:embed`
-of `skills/pay/`, so there is exactly one copy of the skill in the repository and the
-embedded tree cannot drift from the one you can read on GitHub.
+of `skills/pay/` and `skills/pay-links/`, so there is exactly one copy of each skill in the
+repository and the embedded trees cannot drift from the ones you can read on GitHub.
 
 Only `pay skills install` can do the two things that need a running binary:
 
@@ -197,7 +200,7 @@ Only `pay skills install` can do the two things that need a running binary:
 | installs into every agent directory that already exists | yes | one at a time |
 | needs `pay` on `PATH` | yes | no |
 
-`pay skills install --help` covers `--global`, `--agent`, `--dir` and `--force`.
+`pay skills install --help` covers `--global`, `--agent`, `--skill`, `--dir` and `--force`.
 
 ---
 

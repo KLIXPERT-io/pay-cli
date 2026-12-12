@@ -50,7 +50,7 @@ disagreement is resolved here. Where a recommendation was discarded, the reason 
 | 15 | Output format auto-switching to `table` on a TTY (gsc, commands, gopkg) | **Never.** `json` always, unless `--output` / `PAY_OUTPUT` / `defaults.output` says otherwise; there is no TTY switching at all | Agent harnesses frequently allocate a PTY, so TTY-dependent output makes the same command emit different bytes in different harnesses. |
 | 16 | Secret storage: OS keychain with silent file fallback (gsc) vs file-first with opt-in keychain (gopkg) | **File-first** (`credentials.json`, 0600); keychain only when explicitly requested | Re-verified on this machine: `go-keyring` fails even with a live D-Bus session bus (`org.freedesktop.secrets was not provided by any .service files`), and a silent fallback means the secret lands in a different place depending on invisible environment state. |
 | 17 | Config dir on macOS: `os.UserConfigDir()` (gsc) vs `~/.config/pay` everywhere (gopkg) | **`~/.config/pay` on both Linux and macOS** | gsc's split between `DataDir()` and `Path()` puts config and cache in different trees on macOS; one guessable path is worth more to an agent than platform idiom. |
-| 18 | Skills: shell out to `npx skills add` (agentux considered it) vs native Go + `go:embed` | **Native, embedded, offline** — and, by **product-owner override**, the skill lives at the repository root in `skills/pay/`, not nested under `internal/` | The original decision refused a root `skills/` because `go:embed` cannot reach a *parent* directory, so a root copy would have meant a *second* copy that drifts. That reasoning is about the **copy**, not the location, and it is answered by making `skills/` itself a Go package (`skills/embed.go`, `//go:embed all:pay`): the embed reaches a *child*, `internal/skills` imports it, and there is still exactly one tree. What the move buys is the `skills` convention — `npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay` resolves against a root `skills/` and nothing else — so non-Go agents get the skill without a PayCLI install. `skills/embed_test.go` enforces the invariant the old rule enforced by construction: the embed root **is** the on-disk directory, byte for byte, and the repository contains exactly one `SKILL.md`. |
+| 18 | Skills: shell out to `npx skills add` (agentux considered it) vs native Go + `go:embed` | **Native, embedded, offline** — and, by **product-owner override**, the skill lives at the repository root in `skills/pay/`, not nested under `internal/` | The original decision refused a root `skills/` because `go:embed` cannot reach a *parent* directory, so a root copy would have meant a *second* copy that drifts. That reasoning is about the **copy**, not the location, and it is answered by making `skills/` itself a Go package (`skills/embed.go`, `//go:embed all:pay`): the embed reaches a *child*, `internal/skills` imports it, and there is still exactly one tree. What the move buys is the `skills` convention — `npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay` resolves against a root `skills/` and nothing else — so non-Go agents get the skill without a PayCLI install. `skills/embed_test.go` enforces the invariant the old rule enforced by construction: each embed root **is** its on-disk directory, byte for byte, and the repository contains exactly one `SKILL.md` per skill (`skills/pay/`, and since the link engine `skills/pay-links/`, §14). |
 | 19 | Generated `SKILL.md` per project | **No.** Static `SKILL.md` + generated `references/PROJECT.md` with a staleness banner | A generated SKILL.md is undiffable in git and invites an agent to trust a stale snapshot as gospel. |
 | 20 | Auto-update default | **Off.** `pay update check` is cheap; applying requires opt-in or an explicit command | An agent invokes `pay` hundreds of times per task, and a binary that mutates itself mid-task can change the (discovery-driven) command surface between two calls. |
 | 21 | agentux's "auto-append `draft=true` to reads that follow a write in the same process" | **Rejected** | Hidden cross-command state makes identical commands return different data, which is exactly the nondeterminism this spec exists to eliminate. |
@@ -2597,7 +2597,7 @@ pay links models check [--draft]
 
 pay raw <GET|POST|PATCH|DELETE> <path> [--query k=v]... [--data JSON] [--file F] [--raw-body]
 pay config get|set|unset|list|paths|explain
-pay skills install [--global] [--dir PATH] [--agent a,b|all] [--force] [--with-project-context]
+pay skills install [--global] [--dir PATH] [--agent a,b|all] [--skill pay|pay-links] [--force] [--with-project-context]
 pay skills list | status | print [NAME] | update [--project-only] | uninstall
 pay completion bash|zsh|fish|powershell
 pay version [--check]
@@ -5478,12 +5478,24 @@ returns 500, not 404, for a missing file) and resolves `--size thumbnail` via
 
 ## 14. Skills
 
-The canonical source lives **only** at the repository root, under `skills/pay/`. That directory is
-*itself* a Go package — `skills/embed.go`, `package skills`, `//go:embed all:pay` — which is what
-makes "root-level" and "exactly one copy" compatible: `go:embed` cannot reach a *parent* directory,
-but it reaches a *child* freely, so the package that embeds the tree lives in the tree's own
-directory. `internal/skills` imports it (`root "github.com/KLIXPERT-io/pay-cli/skills"`) and owns
-installation, manifests and `references/PROJECT.md`; it embeds nothing itself.
+PayCLI ships two skills, each a directory at the repository root under `skills/`:
+
+* `skills/pay/` (frontmatter name `payload-cli`) — the CLI as a whole: envelope, exit codes, DSL,
+  the verified gotchas.
+* `skills/pay-links/` (name `pay-links`) — the internal-link engine (§9.18). It is a skill of its
+  own rather than a reference of `pay`, so its description can trigger on internal-linking work
+  ("internal links", "keyword mapping", "orphan pages") when nobody mentions Payload, and so the
+  rules that keep an agent from deciding for a person (approve, reject, publish, `publish =
+  "auto"`) sit at the top of what it loads.
+
+The canonical source of each lives **only** there. `skills/` is *itself* a Go package —
+`skills/embed.go`, `package skills`, `//go:embed all:pay all:pay-links`, the list in `skills.Dirs` —
+which is what makes "root-level" and "exactly one copy" compatible: `go:embed` cannot reach a
+*parent* directory, but it reaches a *child* freely, so the package that embeds the trees lives in
+their parent directory. `internal/skills` imports it (`root "github.com/KLIXPERT-io/pay-cli/skills"`)
+and owns installation, manifests and `references/PROJECT.md`; it embeds nothing itself. A new skill
+is a new directory plus an entry in `Dirs` and the embed line; `skills/embed_test.go` fails if a
+`SKILL.md` exists anywhere else.
 
 The bytes compiled into `pay` are therefore read from the files a reader of the repository sees.
 There is no sync step, no generated mirror, and nothing to drift — see §1 conflict 18, whose original
@@ -5491,17 +5503,28 @@ embedded-only decision this supersedes without giving up its guarantee.
 
 ```
 skills/                           ROOT level (not under internal/)
-├── embed.go                      package skills — //go:embed all:pay, exports FS()
-├── embed_test.go                 asserts embed root == this directory, and that the
-│                                 repository contains exactly one SKILL.md
-└── pay/                          <- `--skill pay`
-    ├── SKILL.md                  static, hand-written, git-reviewed
+├── embed.go                      package skills — //go:embed all:pay all:pay-links,
+│                                 exports Dirs, FS(), FSOf(name)
+├── embed_test.go                 asserts each embed root == its directory, and that the
+│                                 repository contains exactly one SKILL.md per skill
+├── pay/                          <- `--skill pay`
+│   ├── SKILL.md                  static, hand-written, git-reviewed
+│   └── references/
+│       ├── query-syntax.md
+│       ├── errors.md             the taxonomy, exit-code table, and the six body shapes
+│       ├── recipes.md            paginate, bulk safely, upload, versions, drafts
+│       └── gotchas.md
+└── pay-links/                    <- `--skill pay-links`
+    ├── SKILL.md                  the rules, the flow, the failure table
     └── references/
-        ├── query-syntax.md
-        ├── errors.md             the taxonomy, exit-code table, and the six body shapes
-        ├── recipes.md            paginate, bulk safely, upload, versions, drafts
-        └── gotchas.md
+        ├── inputs.md             mapping CSV and the other input files, by check code
+        ├── workspace.md          links.toml key by key
+        ├── proposals.md          statuses, bands, rule checks, priority 2, review sheet
+        └── errors.md             error, per-proposal failure and warning codes
 ```
+
+`internal/cli/skilldocs_test.go` resolves every `pay …` line of **both** skills against the real
+command tree and flag sets, so a renamed `pay links` flag fails the build, not an agent.
 
 The layout is the `skills` convention (github.com/anthropics/skills), the same one
 `KLIXPERT-io/gsc-cli` ships as `skills/gsc-cli/SKILL.md`, so there are two install routes and they
@@ -5510,6 +5533,7 @@ read the *same* files:
 ```sh
 pay skills install                                                            # offline, from the binary
 npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay       # from the repository
+npx skills add https://github.com/KLIXPERT-io/pay-cli/skills --skill pay-links
 ```
 
 `pay skills install` remains the primary route and is fully offline: it needs no network, no Node
@@ -5555,7 +5579,10 @@ the file and warns) when the server is unreachable.
 
 **Install mechanics.** Default scope is `project` when a `payload.config.ts`, `.git` or `package.json`
 is found walking upward, else `user`; the chosen scope is always printed in the envelope.
-Targets are `<scope>/.claude/skills/pay/` and the equivalents for `codex`, `cursor`, `gemini`,
+Every command acts on both skills unless `--skill pay|pay-links` picks one; each skill is its own
+install location with its own manifest, and results carry `skill` per target. `PROJECT.md` and the
+discovery revision belong to `pay` only, so `pay-links` never goes project-stale.
+Targets are `<scope>/.claude/skills/<skill>/` and the equivalents for `codex`, `cursor`, `gemini`,
 `gemini/antigravity`, `opencode`, `windsurf`, `continue`, `crush`, `kiro`, `qwen`, `qoder`. Default
 behaviour installs into every agent whose parent directory **already exists** and never creates one
 for an absent agent; skipped agents are reported with reasons. The list is a data table in the binary,

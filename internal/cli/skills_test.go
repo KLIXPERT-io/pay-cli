@@ -297,3 +297,60 @@ func TestKeyFieldsOf(t *testing.T) {
 		seen[f] = true
 	}
 }
+
+func TestSkillsListAndPrintTheLinksSkill(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+
+	res := opsRun(t, home, "skills", "list", "--skill", skills.LinksName)
+	if res.Code != 0 {
+		t.Fatalf("exit = %d, want 0\nstderr: %s", res.Code, res.Stderr)
+	}
+	data := res.data(t)
+	if data["name"] != skills.LinksName {
+		t.Fatalf("name = %v, want %s", data["name"], skills.LinksName)
+	}
+	if files, _ := data["files"].([]any); len(files) != len(skills.FilesOf(skills.LinksName)) {
+		t.Fatalf("listed %d files, embedded %d", len(files), len(skills.FilesOf(skills.LinksName)))
+	}
+	if names, _ := data["skills"].([]any); len(names) != len(skills.SkillNames()) {
+		t.Fatalf("skills = %v, want every embedded skill", data["skills"])
+	}
+
+	want, err := skills.ReadOf(skills.LinksName, "references/inputs.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"skills", "print", "pay-links/inputs", "--output", "raw"},
+		{"skills", "print", "inputs", "--skill", "pay-links", "--output", "raw"},
+	} {
+		got := opsRun(t, home, args...)
+		if got.Code != 0 {
+			t.Fatalf("%v: exit = %d\n%s", args, got.Code, got.Stderr)
+		}
+		if strings.TrimRight(got.Stdout, "\n") != strings.TrimRight(string(want), "\n") {
+			t.Fatalf("%v did not print references/inputs.md of pay-links verbatim", args)
+		}
+	}
+
+	bad := opsRun(t, home, "skills", "list", "--skill", "pay-link")
+	if bad.Code != 5 {
+		t.Fatalf("unknown skill exit = %d, want 5\n%s", bad.Code, bad.Stdout)
+	}
+}
+
+func TestSkillsInstallOnlyTheLinksSkill(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	res := opsRun(t, home, "skills", "install", "--agent", "claude", "--skill", skills.LinksName)
+	if res.Code != 0 {
+		t.Fatalf("exit = %d, want 0\nstdout: %s\nstderr: %s", res.Code, res.Stdout, res.Stderr)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", skills.LinksName, skills.SkillFile)); err != nil {
+		t.Fatalf("pay-links was not installed: %v\n%s", err, res.Stdout)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", skills.Name)); !os.IsNotExist(err) {
+		t.Fatal("--skill pay-links installed the pay skill too")
+	}
+}

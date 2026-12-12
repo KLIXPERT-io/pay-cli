@@ -23,16 +23,32 @@ var (
 	skillRedirect = regexp.MustCompile(`[<>|].*$`)
 )
 
-// skillCommands returns every `pay …` invocation in the embedded skill files,
-// keyed by "file:line" so a failure names the line to edit.
+// skillCommands returns every `pay …` invocation in every embedded skill's
+// files, keyed by "skill/file:line" so a failure names the line to edit.
 func skillCommands(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	err := fs.WalkDir(skills.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	for _, name := range skills.SkillNames() {
+		before := len(out)
+		walkSkillCommands(t, name, out)
+		if len(out) == before {
+			t.Fatalf("the %s skill documents no `pay …` command; the scanner is broken", name)
+		}
+	}
+	if len(out) < 50 {
+		t.Fatalf("only %d skill commands found; the scanner is broken", len(out))
+	}
+	return out
+}
+
+func walkSkillCommands(t *testing.T, name string, out map[string]string) {
+	t.Helper()
+	tree := skills.FSOf(name)
+	err := fs.WalkDir(tree, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
 			return err
 		}
-		data, err := fs.ReadFile(skills.FS(), p)
+		data, err := fs.ReadFile(tree, p)
 		if err != nil {
 			return err
 		}
@@ -48,17 +64,13 @@ func skillCommands(t *testing.T) map[string]string {
 				i++
 				line = strings.TrimSuffix(line, `\`) + " " + strings.TrimSpace(lines[i])
 			}
-			out[p+":"+itoa(start+1)] = line
+			out[name+"/"+p+":"+itoa(start+1)] = line
 		}
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walking the embedded skill: %v", err)
+		t.Fatalf("walking the embedded %s skill: %v", name, err)
 	}
-	if len(out) < 50 {
-		t.Fatalf("only %d skill commands found; the scanner is broken", len(out))
-	}
-	return out
 }
 
 func itoa(n int) string {
@@ -239,7 +251,8 @@ func TestSkillScannerSeesTheRealDocuments(t *testing.T) {
 	for loc := range cmds {
 		files = append(files, strings.SplitN(loc, ":", 2)[0])
 	}
-	for _, want := range []string{"SKILL.md", "references/recipes.md", "references/query-syntax.md"} {
+	for _, want := range []string{"pay/SKILL.md", "pay/references/recipes.md", "pay/references/query-syntax.md",
+		"pay-links/SKILL.md", "pay-links/references/proposals.md", "pay-links/references/workspace.md"} {
 		found := false
 		for _, f := range files {
 			if f == want {
